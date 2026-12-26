@@ -1,0 +1,35 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <UseCodebase>true</UseCodebase>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <DeployExtension>false</DeployExtension>
+    <PastaDoAdaptador>..\AspDepurador.Adaptador\bin\$(Configuration)\net48\</PastaDoAdaptador>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2142" PrivateAssets="all" />
+    <ProjectReference Include="..\AspDepurador.Adaptador\AspDepurador.Adaptador.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" IncludeOutputGroupsInVSIX="" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Design" />
+  </ItemGroup>
+  <ItemGroup>
+    <VSCTCompile Include="Comandos.vsct">
+      <ResourceName>Menus.ctmenu</ResourceName>
+    </VSCTCompile>
+    <Content Include="Motor.pkgdef" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
+    <!-- O adaptador roda em outro processo, por isso vai inteiro em uma pasta própria. -->
+    <Content Include="$(PastaDoAdaptador)AspDepurador.Adaptador.exe" Link="adaptador\AspDepurador.Adaptador.exe" IncludeInVSIX="true" VSIXSubPath="adaptador" />
+    <Content Include="$(PastaDoAdaptador)AspDepurador.Adaptador.exe.config" Link="adaptador\AspDepurador.Adaptador.exe.config" IncludeInVSIX="true" VSIXSubPath="adaptador" />
+    <Content Include="$(PastaDoAdaptador)AspDepurador.Nucleo.dll" Link="adaptador\AspDepurador.Nucleo.dll" IncludeInVSIX="true" VSIXSubPath="adaptador" />
+    <Content Include="$(PastaDoAdaptador)AspDepurador.Windows.dll" Link="adaptador\AspDepurador.Windows.dll" IncludeInVSIX="true" VSIXSubPath="adaptador" />
+    <Content Include="$(PastaDoAdaptador)Newtonsoft.Json.dll" Link="adaptador\Newtonsoft.Json.dll" IncludeInVSIX="true" VSIXSubPath="adaptador" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- Sem estes alvos o projeto compila, mas não gera o menu, o pkgdef nem o .vsix. Usam a pasta de saída, por isso vêm por último. -->
+  <Import Project="$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets" Condition="Exists('$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets')" />
+</Project>

@@ -1,0 +1,3 @@
+# As páginas de teste usam Windows-1252 e CRLF: qualquer conversão muda linhas e colunas.
+testes/site/** -text
+prototipos/02-dap/paginas/** -text

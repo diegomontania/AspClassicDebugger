@@ -1,0 +1,595 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Newtonsoft.Json.Linq;
+
+namespace AspDepurador.Nucleo;
+
+/// <summary>Conduz uma sessão: atende os pedidos do Visual Studio e repassa a ele o que acontece no ASP.</summary>
+public sealed class SessaoDap : IOuvinteAsp
+{
+    private const int IdDaThread = 1;
+    private const int LimitePadraoDaExpressaoEmMs = 5000;
+    private static readonly TimeSpan IntervaloDoVigia = TimeSpan.FromMilliseconds(300);
+
+    private readonly CanalDap _canal;
+    private readonly IFabricaDeAlvos _fabrica;
+    private readonly Action<string> _registrar;
+    private readonly ManualResetEventSlim _encerrar = new ManualResetEventSlim();
+    private readonly object _trava = new object();
+    private readonly Queue<IParadaAsp> _paradasNaFila = new Queue<IParadaAsp>();
+
+    private IAlvoAsp? _alvo;
+    private QuadroDeBreakpoints? _breakpoints;
+    private IConexaoAsp? _conexao;
+    private InspecaoDaParada? _inspecao;
+    private Thread? _vigia;
+    private int _proximoIdDeQuadro = 1;
+    private bool _pausaPedida;
+
+    public SessaoDap(CanalDap canal, IFabricaDeAlvos fabrica, Action<string> registrar)
+    {
+        _canal = canal;
+        _fabrica = fabrica;
+        _registrar = registrar;
+    }
+
+    /// <summary>Atende até o Visual Studio desconectar ou deixar de existir. Nos dois casos, libera a página parada.</summary>
+    public void Executar()
+    {
+        try
+        {
+            bool continua = true;
+            while (continua)
+            {
+                JObject? pedido = _canal.Ler();
+                continua = pedido != null && Atender(pedido);
+            }
+        }
+        catch (IOException erro)
+        {
+            _registrar("O Visual Studio deixou de responder: " + erro.GetType().Name);
+        }
+        finally
+        {
+            Encerrar();
+        }
+    }
+
+    public void AoCarregarDocumento(IDocumentoAsp documento)
+    {
+        _registrar("Documento carregado: " + documento.Nome);
+        _breakpoints!.Incluir(documento);
+    }
+
+    public void AoDescarregarDocumento(IDocumentoAsp documento) => _breakpoints!.Remover(documento);
+
+    public void AoParar(IParadaAsp parada)
+    {
+        if (_encerrar.IsSet)
+        {
+            // A parada chegou durante o encerramento: ninguém mais vai mandá-la seguir.
+            ThreadPool.QueueUserWorkItem(_ => RetomarNoAsp(parada, AcaoDeRetomada.Continuar));
+            return;
+        }
+
+        lock (_trava)
+        {
+            _paradasNaFila.Enqueue(parada);
+        }
+
+        // Quem avisa é o próprio ASP: ele precisa ser liberado antes de responder a perguntas sobre a parada.
+        ThreadPool.QueueUserWorkItem(_ => ApresentarProximaParada());
+    }
+
+    private bool Atender(JObject pedido)
+    {
+        string comando = (string?)pedido["command"] ?? string.Empty;
+        JObject argumentos = pedido["arguments"] as JObject ?? new JObject();
+        _registrar("Pedido: " + comando);
+        try
+        {
+            AtenderComando(pedido, comando, argumentos);
+        }
+        catch (DepuracaoException erro)
+        {
+            ResponderErro(pedido, erro.Message);
+        }
+        catch (Exception erro) when (!(erro is IOException))
+        {
+            // Um pedido que falha não pode encerrar a sessão com a página parada.
+            _registrar($"Falha em {comando}: {erro.GetType().Name} 0x{erro.HResult:X8}");
+            ResponderErro(pedido, $"Falha ao atender o pedido ({erro.GetType().Name} 0x{erro.HResult:X8}).");
+        }
+
+        return comando != "disconnect";
+    }
+
+    private void AtenderComando(JObject pedido, string comando, JObject argumentos)
+    {
+        switch (comando)
+        {
+            case "initialize":
+                Responder(pedido, new { supportsConfigurationDoneRequest = true, supportsEvaluateForHovers = true });
+                break;
+            case "launch":
+            case "attach":
+                Preparar(argumentos);
+                Responder(pedido);
+                EnviarEvento("initialized", new { });
+                break;
+            case "setBreakpoints":
+                Responder(pedido, DefinirBreakpoints(argumentos));
+                break;
+            case "configurationDone":
+                Responder(pedido);
+                IniciarVigia();
+                break;
+            case "threads":
+                Responder(pedido, new { threads = new[] { new { id = IdDaThread, name = "Página ASP" } } });
+                break;
+            case "stackTrace":
+                Responder(pedido, MontarPilha(argumentos));
+                break;
+            case "scopes":
+                Responder(pedido, MontarEscopos(argumentos));
+                break;
+            case "variables":
+                Responder(pedido, MontarVariaveis(argumentos));
+                break;
+            case "evaluate":
+                Avaliar(pedido, argumentos);
+                break;
+            case "continue":
+                Responder(pedido, new { allThreadsContinued = true });
+                Retomar(AcaoDeRetomada.Continuar);
+                break;
+            case "next":
+                Responder(pedido);
+                Retomar(AcaoDeRetomada.Avancar);
+                break;
+            case "stepIn":
+                Responder(pedido);
+                Retomar(AcaoDeRetomada.Entrar);
+                break;
+            case "stepOut":
+                Responder(pedido);
+                Retomar(AcaoDeRetomada.Sair);
+                break;
+            case "pause":
+                Pausar();
+                Responder(pedido);
+                break;
+            case "disconnect":
+                Encerrar();
+                Responder(pedido);
+                break;
+            case "setExceptionBreakpoints":
+                Responder(pedido);
+                break;
+            default:
+                ResponderErro(pedido, "Pedido não suportado: " + comando);
+                break;
+        }
+    }
+
+    private void Preparar(JObject argumentos)
+    {
+        string site = (string?)argumentos["site"] ?? throw new DepuracaoException("Nenhum site do IIS foi escolhido.");
+        _alvo = _fabrica.Preparar(site);
+        _breakpoints = new QuadroDeBreakpoints(new ResolvedorDeCaminhos(_alvo.Pastas), InformarMudanca, Avisar);
+        _registrar("Site: " + site);
+    }
+
+    // ---- breakpoints
+
+    private object DefinirBreakpoints(JObject argumentos)
+    {
+        if (_breakpoints == null)
+        {
+            throw new DepuracaoException("A depuração ainda não começou.");
+        }
+
+        string arquivo = (string?)argumentos["source"]?["path"] ?? throw new DepuracaoException("Breakpoint sem arquivo.");
+        IEnumerable<int> linhas = (argumentos["breakpoints"] ?? new JArray()).Select(item => (int)item["line"]!);
+        IReadOnlyList<BreakpointPedido> pedidos = _breakpoints.Definir(arquivo, linhas);
+        _registrar($"Breakpoints em {arquivo}: {string.Join(", ", pedidos.Select(pedido => pedido.Linha))}");
+        return new { breakpoints = pedidos.Select(Descrever).ToArray() };
+    }
+
+    private void InformarMudanca(BreakpointPedido pedido) => EnviarEvento("breakpoint", new { reason = "changed", breakpoint = Descrever(pedido) });
+
+    private static object Descrever(BreakpointPedido pedido)
+    {
+        if (pedido.EstaAtivo)
+        {
+            return new { id = pedido.Id, verified = true, line = pedido.Linha };
+        }
+
+        return new { id = pedido.Id, verified = false, line = pedido.Linha, message = "Ainda não ativo: a página não foi aberta nesta sessão ou a linha não tem código." };
+    }
+
+    // ---- parada
+
+    private void ApresentarProximaParada()
+    {
+        IParadaAsp parada;
+        string motivo;
+        lock (_trava)
+        {
+            if (_inspecao != null || _paradasNaFila.Count == 0)
+            {
+                return;
+            }
+
+            parada = _paradasNaFila.Dequeue();
+            motivo = TraduzirMotivo(parada.Motivo);
+            _pausaPedida = false;
+            try
+            {
+                _inspecao = new InspecaoDaParada(parada, _proximoIdDeQuadro);
+                _proximoIdDeQuadro = _inspecao.ProximoId;
+            }
+            catch (Exception erro)
+            {
+                _registrar($"Falha ao ler a pilha: {erro.GetType().Name} 0x{erro.HResult:X8}");
+                _inspecao = null;
+            }
+        }
+
+        if (_inspecao == null)
+        {
+            // Sem a pilha não há o que mostrar, e a página não pode ficar presa.
+            RetomarNoAsp(parada, AcaoDeRetomada.Continuar);
+            return;
+        }
+
+        if (parada.Motivo == MotivoDaParada.Erro)
+        {
+            Avisar("Erro de execução em " + DescreverPrimeiroQuadro());
+            Retomar(AcaoDeRetomada.SeguirComErro);
+            return;
+        }
+
+        _registrar("Parou em " + DescreverPrimeiroQuadro());
+        EnviarEvento("stopped", new { reason = motivo, threadId = IdDaThread, allThreadsStopped = true });
+    }
+
+    private static string TraduzirMotivo(MotivoDaParada motivo)
+    {
+        switch (motivo)
+        {
+            case MotivoDaParada.Passo:
+                return "step";
+            case MotivoDaParada.Pausa:
+                return "pause";
+            default:
+                return "breakpoint";
+        }
+    }
+
+    private string DescreverPrimeiroQuadro()
+    {
+        IQuadroAsp? quadro = _inspecao?.ListarQuadros().Select(par => par.Value).FirstOrDefault();
+        return $"{quadro?.Documento?.Nome}, linha {quadro?.Linha}";
+    }
+
+    private void Retomar(AcaoDeRetomada acao)
+    {
+        IParadaAsp? parada;
+        lock (_trava)
+        {
+            parada = _inspecao?.Parada;
+            _inspecao = null;
+        }
+
+        if (parada != null)
+        {
+            RetomarNoAsp(parada, acao);
+        }
+
+        ApresentarProximaParada();
+    }
+
+    private void RetomarNoAsp(IParadaAsp parada, AcaoDeRetomada acao)
+    {
+        try
+        {
+            parada.Retomar(acao);
+        }
+        catch (Exception erro)
+        {
+            _registrar($"Falha ao retomar: {erro.GetType().Name} 0x{erro.HResult:X8}");
+        }
+    }
+
+    private void Pausar()
+    {
+        IConexaoAsp conexao = _conexao ?? throw new DepuracaoException("Nenhuma página do site está aberta.");
+        if (!_pausaPedida)
+        {
+            _pausaPedida = true;
+            conexao.Pausar();
+        }
+    }
+
+    private InspecaoDaParada ObterInspecao()
+    {
+        lock (_trava)
+        {
+            return _inspecao ?? throw new DepuracaoException("Nenhuma página está parada.");
+        }
+    }
+
+    private object MontarPilha(JObject argumentos)
+    {
+        IReadOnlyList<KeyValuePair<int, IQuadroAsp>> quadros = ObterInspecao().ListarQuadros();
+        int inicio = (int?)argumentos["startFrame"] ?? 0;
+        int quantidade = (int?)argumentos["levels"] ?? 0;
+        if (quantidade <= 0)
+        {
+            quantidade = quadros.Count;
+        }
+
+        return new
+        {
+            totalFrames = quadros.Count,
+            stackFrames = quadros.Skip(inicio).Take(quantidade).Select(par => MontarQuadro(par.Key, par.Value)).ToArray(),
+        };
+    }
+
+    private object MontarQuadro(int id, IQuadroAsp quadro)
+    {
+        string? arquivo = null;
+        if (quadro.Documento != null)
+        {
+            arquivo = _breakpoints!.ObterArquivo(quadro.Documento);
+        }
+
+        if (arquivo == null)
+        {
+            return new { id, name = quadro.Descricao, line = quadro.Linha, column = 1 };
+        }
+
+        return new
+        {
+            id,
+            name = quadro.Descricao,
+            line = quadro.Linha,
+            column = 1,
+            endLine = quadro.Linha,
+            endColumn = 1 + quadro.Tamanho,
+            source = new { name = Path.GetFileName(arquivo), path = arquivo },
+        };
+    }
+
+    private object MontarEscopos(JObject argumentos)
+    {
+        IReadOnlyList<EscopoDeVariaveis> escopos = ObterInspecao().ListarEscopos(ObterIdDoQuadro(argumentos));
+        return new { scopes = escopos.Select(escopo => new { name = escopo.Nome, variablesReference = escopo.Referencia, expensive = escopo.EhCaro }).ToArray() };
+    }
+
+    private object MontarVariaveis(JObject argumentos)
+    {
+        InspecaoDaParada inspecao = ObterInspecao();
+        IReadOnlyList<IVariavelAsp> variaveis = inspecao.ListarVariaveis((int?)argumentos["variablesReference"] ?? 0);
+        return new
+        {
+            variables = variaveis.Select(variavel => new
+            {
+                name = variavel.Nome,
+                value = variavel.Valor,
+                type = variavel.Tipo,
+                variablesReference = inspecao.ObterReferenciaDosMembros(variavel),
+            }).ToArray(),
+        };
+    }
+
+    private void Avaliar(JObject pedido, JObject argumentos)
+    {
+        InspecaoDaParada inspecao = ObterInspecao();
+        string expressao = ((string?)argumentos["expression"] ?? string.Empty).Trim();
+        int quadro = ObterIdDoQuadro(argumentos);
+        IVariavelAsp? resultado;
+        if ((string?)argumentos["context"] == "hover")
+        {
+            // Passar o mouse nunca pode executar código do site.
+            resultado = inspecao.ProcurarVariavel(quadro, expressao);
+        }
+        else
+        {
+            int limite = (int?)argumentos["timeout"] ?? LimitePadraoDaExpressaoEmMs;
+            resultado = inspecao.ObterQuadro(quadro).Avaliar(expressao, TimeSpan.FromMilliseconds(limite));
+        }
+
+        if (resultado == null)
+        {
+            ResponderErro(pedido, "Não é uma variável.");
+            return;
+        }
+
+        if (resultado.EhErro)
+        {
+            ResponderErro(pedido, resultado.Valor);
+            return;
+        }
+
+        Responder(pedido, new { result = resultado.Valor, type = resultado.Tipo, variablesReference = inspecao.ObterReferenciaDosMembros(resultado) });
+    }
+
+    private static int ObterIdDoQuadro(JObject argumentos) => (int?)argumentos["frameId"] ?? throw new DepuracaoException("Pedido sem quadro da pilha.");
+
+    // ---- conexão
+
+    private void IniciarVigia()
+    {
+        _vigia = new Thread(Vigiar) { IsBackground = true, Name = "Vigia da conexão" };
+        _vigia.SetApartmentState(ApartmentState.MTA);
+        _vigia.Start();
+    }
+
+    /// <summary>Conecta quando o site entra no ar e volta a esperar quando o pool é reciclado.</summary>
+    private void Vigiar()
+    {
+        bool avisouEspera = false;
+        try
+        {
+            do
+            {
+                if (_conexao == null)
+                {
+                    _conexao = _alvo!.TentarConectar(this);
+                    if (_conexao != null)
+                    {
+                        avisouEspera = false;
+                        Avisar("Conectado ao site. Abra a página no navegador.");
+                    }
+                    else if (!avisouEspera)
+                    {
+                        avisouEspera = true;
+                        Avisar("O site ainda não está no ar. Abra qualquer página dele para começar.");
+                    }
+                }
+                else if (!_conexao.EstaAtiva)
+                {
+                    PerderConexao();
+                }
+            }
+            while (!_encerrar.Wait(IntervaloDoVigia));
+        }
+        catch (Exception erro)
+        {
+            string mensagem = $"A depuração foi encerrada por uma falha ({erro.GetType().Name} 0x{erro.HResult:X8}).";
+            if (erro is DepuracaoException)
+            {
+                mensagem = erro.Message;
+            }
+
+            Avisar(mensagem);
+            EnviarEvento("terminated", new { });
+        }
+    }
+
+    private void PerderConexao()
+    {
+        Avisar("O site saiu do ar (pool reciclado?). Os breakpoints voltam a valer quando ele retornar.");
+        lock (_trava)
+        {
+            _inspecao = null;
+            _paradasNaFila.Clear();
+        }
+
+        Desconectar();
+        _breakpoints!.EsquecerDocumentos();
+    }
+
+    private void Encerrar()
+    {
+        if (_encerrar.IsSet)
+        {
+            return;
+        }
+
+        _encerrar.Set();
+        _vigia?.Join();
+        if (_conexao == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _breakpoints!.DesmarcarTudo();
+        }
+        catch (Exception erro)
+        {
+            _registrar($"Falha ao remover breakpoints: {erro.GetType().Name} 0x{erro.HResult:X8}");
+        }
+
+        LiberarParadas();
+        Desconectar();
+        _registrar("Sessão encerrada");
+    }
+
+    private void LiberarParadas()
+    {
+        var paradas = new List<IParadaAsp>();
+        lock (_trava)
+        {
+            if (_inspecao != null)
+            {
+                paradas.Add(_inspecao.Parada);
+                _inspecao = null;
+            }
+
+            paradas.AddRange(_paradasNaFila);
+            _paradasNaFila.Clear();
+        }
+
+        foreach (IParadaAsp parada in paradas)
+        {
+            RetomarNoAsp(parada, AcaoDeRetomada.Continuar);
+        }
+    }
+
+    private void Desconectar()
+    {
+        try
+        {
+            _conexao?.Dispose();
+        }
+        catch (Exception erro)
+        {
+            _registrar($"Falha ao desconectar: {erro.GetType().Name} 0x{erro.HResult:X8}");
+        }
+
+        _conexao = null;
+    }
+
+    // ---- mensagens
+
+    private void Avisar(string texto)
+    {
+        _registrar(texto);
+        EnviarEvento("output", new { category = "console", output = texto + Environment.NewLine });
+    }
+
+    private void Responder(JObject pedido, object? corpo = null) => Enviar(new JObject
+    {
+        ["type"] = "response",
+        ["request_seq"] = pedido["seq"],
+        ["success"] = true,
+        ["command"] = pedido["command"],
+        ["body"] = JObject.FromObject(corpo ?? new object()),
+    });
+
+    private void ResponderErro(JObject pedido, string mensagem) => Enviar(new JObject
+    {
+        ["type"] = "response",
+        ["request_seq"] = pedido["seq"],
+        ["success"] = false,
+        ["command"] = pedido["command"],
+        ["message"] = mensagem,
+        ["body"] = JObject.FromObject(new { error = new { id = 1, format = mensagem.Replace("{", "{{").Replace("}", "}}"), showUser = true } }),
+    });
+
+    private void EnviarEvento(string nome, object corpo) => Enviar(new JObject { ["type"] = "event", ["event"] = nome, ["body"] = JObject.FromObject(corpo) });
+
+    private void Enviar(JObject mensagem)
+    {
+        try
+        {
+            _canal.Enviar(mensagem);
+        }
+        catch (IOException)
+        {
+            // O Visual Studio caiu. A leitura também termina, e o encerramento libera a página.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Idem.
+        }
+    }
+}

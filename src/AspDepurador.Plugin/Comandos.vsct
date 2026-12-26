@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Commands package="pacote">
+    <Menus>
+      <Menu guid="comandos" id="MenuAsp" priority="0x0100" type="Menu">
+        <Parent guid="comandos" id="GrupoNoMenuDebug" />
+        <Strings>
+          <ButtonText>ASP clássico</ButtonText>
+          <CanonicalName>AspClassico</CanonicalName>
+        </Strings>
+      </Menu>
+    </Menus>
+    <Groups>
+      <Group guid="comandos" id="GrupoNoMenuDebug" priority="0x0050">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_DEBUG" />
+      </Group>
+      <Group guid="comandos" id="GrupoPrincipal" priority="0x0100">
+        <Parent guid="comandos" id="MenuAsp" />
+      </Group>
+      <Group guid="comandos" id="GrupoDoSite" priority="0x0200">
+        <Parent guid="comandos" id="MenuAsp" />
+      </Group>
+    </Groups>
+    <Buttons>
+      <Button guid="comandos" id="ComandoDepurar" priority="0x0100" type="Button">
+        <Parent guid="comandos" id="GrupoPrincipal" />
+        <Strings>
+          <ButtonText>Depurar ASP clássico</ButtonText>
+          <CanonicalName>Debug.AspClassicoDepurar</CanonicalName>
+          <LocCanonicalName>Debug.AspClassicoDepurar</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="comandos" id="ComandoEscolherSite" priority="0x0100" type="Button">
+        <Parent guid="comandos" id="GrupoDoSite" />
+        <Strings>
+          <ButtonText>Escolher site do IIS...</ButtonText>
+          <CanonicalName>Debug.AspClassicoEscolherSite</CanonicalName>
+          <LocCanonicalName>Debug.AspClassicoEscolherSite</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="comandos" id="ComandoLiberar" priority="0x0200" type="Button">
+        <Parent guid="comandos" id="GrupoDoSite" />
+        <Strings>
+          <ButtonText>Liberar página ASP presa</ButtonText>
+          <CanonicalName>Debug.AspClassicoLiberarPagina</CanonicalName>
+          <LocCanonicalName>Debug.AspClassicoLiberarPagina</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="comandos" id="ComandoDesligar" priority="0x0300" type="Button">
+        <Parent guid="comandos" id="GrupoDoSite" />
+        <Strings>
+          <ButtonText>Desligar depuração ASP no site</ButtonText>
+          <CanonicalName>Debug.AspClassicoDesligarNoSite</CanonicalName>
+          <LocCanonicalName>Debug.AspClassicoDesligarNoSite</LocCanonicalName>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+  <Symbols>
+    <GuidSymbol name="pacote" value="{2F6B8D1E-3C57-4A9B-B0E4-7D5A1C8F2E63}" />
+    <GuidSymbol name="comandos" value="{8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27}">
+      <IDSymbol name="MenuAsp" value="0x1000" />
+      <IDSymbol name="GrupoNoMenuDebug" value="0x1010" />
+      <IDSymbol name="GrupoPrincipal" value="0x1020" />
+      <IDSymbol name="GrupoDoSite" value="0x1030" />
+      <IDSymbol name="ComandoDepurar" value="0x0100" />
+      <IDSymbol name="ComandoEscolherSite" value="0x0101" />
+      <IDSymbol name="ComandoLiberar" value="0x0102" />
+      <IDSymbol name="ComandoDesligar" value="0x0103" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>
