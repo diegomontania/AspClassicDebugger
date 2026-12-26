@@ -21,6 +21,8 @@
     <VSCTCompile Include="Comandos.vsct">
       <ResourceName>Menus.ctmenu</ResourceName>
     </VSCTCompile>
+    <Content Include="icone.png" IncludeInVSIX="true" />
+    <Content Include="AVISOS-DE-TERCEIROS.txt" IncludeInVSIX="true" />
     <Content Include="Motor.pkgdef" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
     <!-- O adaptador roda em outro processo, por isso vai inteiro em uma pasta própria. -->
     <Content Include="$(PastaDoAdaptador)AspDepurador.Adaptador.exe" Link="adaptador\AspDepurador.Adaptador.exe" IncludeInVSIX="true" VSIXSubPath="adaptador" />

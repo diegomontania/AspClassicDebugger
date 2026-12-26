@@ -1,7 +1,7 @@
 ﻿# Depura o site de teste pelo F5, no VS 2026 desta máquina, com o plugin instalado. Exige administrador.
 # -Instalar: antes, instala o .vsix gerado para todos os usuários. Exige o VS fechado.
 # Desfazer: "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe" /admin /uninstall:AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10
-param([switch]$Instalar)
+param([switch]$Instalar, [ValidateSet('Debug', 'Release')][string]$Configuracao = 'Debug')
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot
 $saida = Join-Path $raiz 'src\AspDepurador.Plugin\bin\teste-vs'
@@ -55,7 +55,7 @@ $vs = $null; $visita = $null; $siteEstavaParado = $false
 $appcmd = "$env:windir\System32\inetsrv\appcmd.exe"
 try {
     if ($Instalar) {
-        $vsix = Join-Path $raiz 'src\AspDepurador.Plugin\bin\Debug\net48\AspDepurador.Plugin.vsix'
+        $vsix = Join-Path $raiz "src\AspDepurador.Plugin\bin\$Configuracao\net48\AspDepurador.Plugin.vsix"
         $instalador = Start-Process (Join-Path $ide 'VSIXInstaller.exe') -ArgumentList "/quiet /admin `"$vsix`"" -PassThru
         if (-not $instalador.WaitForExit(120000)) { throw 'o VSIXInstaller não terminou' }
         "VSIXInstaller: código $($instalador.ExitCode)"

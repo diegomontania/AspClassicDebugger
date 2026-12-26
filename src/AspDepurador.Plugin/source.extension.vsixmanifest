@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10" Version="0.1.4" Language="pt-BR" Publisher="diegomontania" />
-    <DisplayName>AspClassicDebugger</DisplayName>
-    <Description>Depura páginas de ASP clássico (VBScript) no IIS desta máquina.</Description>
+    <Identity Id="AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10" Version="0.1.5" Language="pt-BR" Publisher="diegomontania" />
+    <DisplayName>ASP Classic Debugger</DisplayName>
+    <Description xml:space="preserve">Debug classic ASP (VBScript) pages on your local IIS: breakpoints, stepping, variables and watch. Depure ASP clássico no IIS local.</Description>
+    <Icon>icone.png</Icon>
+    <PreviewImage>icone.png</PreviewImage>
+    <Tags>asp, classic asp, asp clássico, vbscript, iis, debugger, debug</Tags>
+    <Preview>true</Preview>
   </Metadata>
   <!-- Para todos os usuários: com o VS aberto como administrador, extensões de um usuário só podem não ser carregadas. -->
   <Installation AllUsers="true">
