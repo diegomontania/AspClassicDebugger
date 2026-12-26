@@ -84,6 +84,9 @@ try {
     "VS $(Invoke-Vs { $dte.Version } 60)"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$site\incluir.asp") } 60
     foreach ($nome in 'Depurar', 'EscolherSite', 'LiberarPagina', 'DesligarNoSite') { "comando ${nome}: $(Invoke-Vs { $dte.Commands.Item("Debug.AspClassico$nome").IsAvailable } 5)" }
+    $submenu = Invoke-Vs { $dte.CommandBars.Item('MenuBar').Controls.Item('Debug').Controls | Where-Object { $_.Caption -eq 'ASP clássico' } }
+    if (-not $submenu -or -not $submenu.Visible) { throw 'o submenu ASP clássico não aparece no menu Debug' }
+    'submenu visível no menu Debug'
     Invoke-Vs { $dte.ActiveDocument.Selection.GotoLine(7) }
     Invoke-Vs { $dte.ExecuteCommand('Debug.ToggleBreakpoint') }
     Invoke-Vs { $dte.ExecuteCommand('Debug.AspClassicoDepurar') }

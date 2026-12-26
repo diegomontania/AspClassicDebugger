@@ -14,7 +14,8 @@
     </Menus>
     <Groups>
       <Group guid="comandos" id="GrupoNoMenuDebug" priority="0x0050">
-        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_DEBUG" />
+        <!-- É o menu do depurador. O IDM_VS_MENU_DEBUG do shell existe, mas o Visual Studio não o mostra. -->
+        <Parent guid="guidVSDebugGroup" id="IDM_DEBUG_MENU" />
       </Group>
       <Group guid="comandos" id="GrupoPrincipal" priority="0x0100">
         <Parent guid="comandos" id="MenuAsp" />
@@ -59,6 +60,10 @@
     </Buttons>
   </Commands>
   <Symbols>
+    <!-- Valores públicos de vsdebugguids.h e VsDbgCmd.h, que o compilador de menus não consegue ler. -->
+    <GuidSymbol name="guidVSDebugGroup" value="{C9DD4A58-47FB-11D2-83E7-00C04F9902C1}">
+      <IDSymbol name="IDM_DEBUG_MENU" value="0x0401" />
+    </GuidSymbol>
     <GuidSymbol name="pacote" value="{2F6B8D1E-3C57-4A9B-B0E4-7D5A1C8F2E63}" />
     <GuidSymbol name="comandos" value="{8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27}">
       <IDSymbol name="MenuAsp" value="0x1000" />
