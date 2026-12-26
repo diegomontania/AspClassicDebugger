@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10" Version="0.1.3" Language="pt-BR" Publisher="diegomontania" />
+    <Identity Id="AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10" Version="0.1.4" Language="pt-BR" Publisher="diegomontania" />
     <DisplayName>AspClassicDebugger</DisplayName>
     <Description>Depura páginas de ASP clássico (VBScript) no IIS desta máquina.</Description>
   </Metadata>

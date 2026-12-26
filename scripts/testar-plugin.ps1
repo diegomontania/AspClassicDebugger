@@ -20,6 +20,10 @@ public static class Vs {
     [DllImport("ole32.dll")] static extern int GetRunningObjectTable(int r, out IRunningObjectTable t);
     [DllImport("ole32.dll")] static extern int CreateBindCtx(int r, out IBindCtx c);
     public static void Salvar(IntPtr h, string arquivo) { R r; GetWindowRect(h, out r); if (r.c <= r.a) return; using (var b = new Bitmap(r.c - r.a, r.d - r.b)) { using (var g = Graphics.FromImage(b)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); } b.Save(arquivo); } }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string classe, string titulo);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr a, IntPtr b);
+    public static IntPtr Janela(string titulo) { return FindWindow(null, titulo); }
+    public static void Fechar(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
     public static object Achar(int pid) {
         IRunningObjectTable t; IBindCtx c; GetRunningObjectTable(0, out t); CreateBindCtx(0, out c);
         IEnumMoniker e; t.EnumRunning(out e); var m = new IMoniker[1];
@@ -79,6 +83,11 @@ try {
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$raiz\GLOSSARY.md") }; Start-Sleep 1
     "F5 em arquivo comum: disponível $(Invoke-Vs { $dte.Commands.Item('Debug.Start').IsAvailable })"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$site\incluir.asp") }
+    Invoke-Vs { $dte.ExecuteCommand('Debug.AspClassicoEscolherSite') }
+    $fim = (Get-Date).AddSeconds(10)
+    do { Start-Sleep -Milliseconds 500; $janela = [Vs]::Janela('Escolher site do IIS') } while ($janela -eq [IntPtr]::Zero -and (Get-Date) -lt $fim)
+    if ($janela -eq [IntPtr]::Zero) { throw 'a janela de escolher o site não abriu' }
+    Start-Sleep -Milliseconds 700; [Vs]::Salvar($janela, (Join-Path $saida 'sites.png')); [Vs]::Fechar($janela); 'janela de sites: imagem salva'
     $fim = (Get-Date).AddSeconds(20)
     do { Start-Sleep -Milliseconds 500; $disponivel = Invoke-Vs { $dte.Commands.Item('Debug.Start').IsAvailable } } while (-not $disponivel -and (Get-Date) -lt $fim)
     "F5 em arquivo ASP: disponível $disponivel"
