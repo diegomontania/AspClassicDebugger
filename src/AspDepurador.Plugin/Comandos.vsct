@@ -12,6 +12,16 @@
           <CanonicalName>AspClassico</CanonicalName>
         </Strings>
       </Menu>
+      <!-- Botão com seta na barra padrão. O clique executa o ComandoDepurar, fixado por FixMenuController. -->
+      <Menu guid="comandos" id="MenuDaBarra" priority="0x0100" type="MenuController">
+        <Parent guid="comandos" id="GrupoNaBarra" />
+        <CommandFlag>IconAndText</CommandFlag>
+        <CommandFlag>TextIsAnchorCommand</CommandFlag>
+        <Strings>
+          <ButtonText>ASP clássico</ButtonText>
+          <CanonicalName>AspClassicoBarra</CanonicalName>
+        </Strings>
+      </Menu>
     </Menus>
     <Groups>
       <Group guid="comandos" id="GrupoNoMenuDebug" priority="0x0050">
@@ -35,43 +45,47 @@
         <Icon guid="ImageCatalogGuid" id="Run" />
         <CommandFlag>IconIsMoniker</CommandFlag>
         <CommandFlag>IconAndText</CommandFlag>
+        <CommandFlag>FixMenuController</CommandFlag>
         <Strings>
           <ButtonText>ASP clássico</ButtonText>
           <MenuText>Depurar ASP clássico</MenuText>
           <ToolTipText>Depurar ASP clássico no IIS (F5 em arquivos .asp, .inc e .asa)</ToolTipText>
-          <CanonicalName>Debug.AspClassicoDepurar</CanonicalName>
-          <LocCanonicalName>Debug.AspClassicoDepurar</LocCanonicalName>
+          <CanonicalName>AspClassicoDepurar</CanonicalName>
+          <LocCanonicalName>AspClassicoDepurar</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoEscolherSite" priority="0x0100" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
         <Strings>
           <ButtonText>Escolher site do IIS...</ButtonText>
-          <CanonicalName>Debug.AspClassicoEscolherSite</CanonicalName>
-          <LocCanonicalName>Debug.AspClassicoEscolherSite</LocCanonicalName>
+          <CanonicalName>AspClassicoEscolherSite</CanonicalName>
+          <LocCanonicalName>AspClassicoEscolherSite</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoLiberar" priority="0x0200" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
         <Strings>
           <ButtonText>Liberar página ASP presa</ButtonText>
-          <CanonicalName>Debug.AspClassicoLiberarPagina</CanonicalName>
-          <LocCanonicalName>Debug.AspClassicoLiberarPagina</LocCanonicalName>
+          <CanonicalName>AspClassicoLiberarPagina</CanonicalName>
+          <LocCanonicalName>AspClassicoLiberarPagina</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoDesligar" priority="0x0300" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
         <Strings>
           <ButtonText>Desligar depuração ASP no site</ButtonText>
-          <CanonicalName>Debug.AspClassicoDesligarNoSite</CanonicalName>
-          <LocCanonicalName>Debug.AspClassicoDesligarNoSite</LocCanonicalName>
+          <CanonicalName>AspClassicoDesligarNoSite</CanonicalName>
+          <LocCanonicalName>AspClassicoDesligarNoSite</LocCanonicalName>
         </Strings>
       </Button>
     </Buttons>
   </Commands>
   <CommandPlacements>
-    <CommandPlacement guid="comandos" id="ComandoDepurar" priority="0x0100">
-      <Parent guid="comandos" id="GrupoNaBarra" />
+    <CommandPlacement guid="comandos" id="GrupoPrincipal" priority="0x0100">
+      <Parent guid="comandos" id="MenuDaBarra" />
+    </CommandPlacement>
+    <CommandPlacement guid="comandos" id="GrupoDoSite" priority="0x0200">
+      <Parent guid="comandos" id="MenuDaBarra" />
     </CommandPlacement>
   </CommandPlacements>
   <Symbols>
@@ -82,6 +96,7 @@
     <GuidSymbol name="pacote" value="{2F6B8D1E-3C57-4A9B-B0E4-7D5A1C8F2E63}" />
     <GuidSymbol name="comandos" value="{8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27}">
       <IDSymbol name="MenuAsp" value="0x1000" />
+      <IDSymbol name="MenuDaBarra" value="0x1050" />
       <IDSymbol name="GrupoNoMenuDebug" value="0x1010" />
       <IDSymbol name="GrupoPrincipal" value="0x1020" />
       <IDSymbol name="GrupoDoSite" value="0x1030" />

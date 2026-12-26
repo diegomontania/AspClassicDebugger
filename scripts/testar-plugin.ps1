@@ -74,7 +74,8 @@ try {
     'submenu visível no menu Debug'
     $botao = Invoke-Vs { $dte.CommandBars.Item('Standard').Controls | Where-Object { $_.Caption -like 'ASP cl*' } }
     if (-not $botao -or -not $botao.Visible) { throw 'o botão ASP clássico não aparece na barra padrão' }
-    "botão na barra padrão: posição $($botao.Index), ativo $($botao.Enabled)"
+    "botão na barra padrão: posição $($botao.Index), ativo $($botao.Enabled), tipo $($botao.Type) (13 = com seta)"
+    "opções da seta: $(Invoke-Vs { @($botao.Controls | ForEach-Object { $_.Caption }) -join ' | ' } 5)"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$raiz\GLOSSARY.md") }; Start-Sleep 1
     "F5 em arquivo comum: disponível $(Invoke-Vs { $dte.Commands.Item('Debug.Start').IsAvailable })"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$site\incluir.asp") }
