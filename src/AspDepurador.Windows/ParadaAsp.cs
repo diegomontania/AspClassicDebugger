@@ -63,6 +63,7 @@ internal sealed class ParadaAsp : IParadaAsp
         int resultado = _aplicacao.ResumeFromBreakPoint(_thread, acaoCom, ErroDevolverAoScript);
         if (resultado < 0)
         {
+            FoiRetomada = false;
             throw new DepuracaoException($"O ASP não retomou a página (0x{resultado:X8}).");
         }
     }

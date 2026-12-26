@@ -108,6 +108,12 @@ internal sealed class ParadaFalsa : IParadaAsp
 
     public void Retomar(AcaoDeRetomada acao)
     {
+        if (_asp.RetomadasRecusadas > 0)
+        {
+            _asp.RetomadasRecusadas--;
+            throw new DepuracaoException("O ASP não retomou a página.");
+        }
+
         _asp.Historico.Enqueue("retomar");
         _asp.Retomadas.Add(acao);
     }
@@ -126,7 +132,23 @@ internal sealed class AspFalso : IFabricaDeAlvos, IAlvoAsp, IConexaoAsp
     public string? ErroAoPreparar { get; set; }
     public string? ErroAoConectar { get; set; }
     public volatile bool EstaNoAr = true;
-    public bool EstaAtiva => EstaNoAr;
+    public ManualResetEventSlim ConsultaLiberada { get; } = new ManualResetEventSlim(true);
+
+    public bool EstaAtiva
+    {
+        get
+        {
+            ConsultaLiberada.Wait();
+            return EstaNoAr;
+        }
+    }
+
+    /// <summary>Roda enquanto a sessão se desconecta, quando o ASP ainda pode mandar avisos.</summary>
+    public Action? AoDesconectar { get; set; }
+
+    /// <summary>Quantas das próximas retomadas o ASP recusa.</summary>
+    public int RetomadasRecusadas { get; set; }
+
     public IOuvinteAsp? Ouvinte { get; private set; }
     public BlockingCollection<AcaoDeRetomada> Retomadas { get; } = new BlockingCollection<AcaoDeRetomada>();
     public ManualResetEventSlim Conectou { get; } = new ManualResetEventSlim();
@@ -169,6 +191,7 @@ internal sealed class AspFalso : IFabricaDeAlvos, IAlvoAsp, IConexaoAsp
     public void Dispose()
     {
         Historico.Enqueue("desconectar");
+        AoDesconectar?.Invoke();
         Conectou.Reset();
         Desconectou.Set();
     }

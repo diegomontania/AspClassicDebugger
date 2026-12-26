@@ -63,7 +63,7 @@ public interface IParadaAsp
     MotivoDaParada Motivo { get; }
     IReadOnlyList<IQuadroAsp> ListarQuadros();
 
-    /// <summary>Faz a página voltar a andar. Só pode ser chamado uma vez.</summary>
+    /// <summary>Faz a página voltar a andar. Se lançar exceção, a página continua parada e pode ser retomada de novo.</summary>
     void Retomar(AcaoDeRetomada acao);
 }
 

@@ -28,6 +28,7 @@ internal sealed class QuadroDeBreakpoints
     private readonly Action<BreakpointPedido> _aoMudar;
     private readonly Action<string> _avisar;
     private int _ultimoId;
+    private bool _encerrado;
 
     public QuadroDeBreakpoints(ResolvedorDeCaminhos resolvedor, Action<BreakpointPedido> aoMudar, Action<string> avisar)
     {
@@ -65,6 +66,11 @@ internal sealed class QuadroDeBreakpoints
     {
         lock (_trava)
         {
+            if (_encerrado)
+            {
+                return;
+            }
+
             string? caminho = _resolvedor.Resolver(documento);
             _documentos[documento] = caminho;
             if (caminho == null)
@@ -107,6 +113,16 @@ internal sealed class QuadroDeBreakpoints
             }
 
             return _resolvedor.Resolver(documento);
+        }
+    }
+
+    /// <summary>Tira os breakpoints do ASP e não marca mais nenhum, mesmo em página que carregar depois.</summary>
+    public void Encerrar()
+    {
+        lock (_trava)
+        {
+            _encerrado = true;
+            DesmarcarTudo();
         }
     }
 

@@ -18,7 +18,7 @@ internal static class Programa
     private static int Main(string[] argumentos)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        using var log = new ArquivoDeLog();
+        using var log = new ArquivoDeLog(EscolherLog(argumentos));
         try
         {
             SegurancaCom.Configurar();
@@ -48,6 +48,17 @@ internal static class Programa
         }
     }
 
+    /// <summary>Os comandos do menu têm arquivo próprio para não apagar o registro da sessão que falhou.</summary>
+    private static string EscolherLog(string[] argumentos)
+    {
+        if (argumentos.Length == 0)
+        {
+            return "adaptador.log";
+        }
+
+        return "comandos.log";
+    }
+
     private static string ExecutarComando(string[] argumentos, IisLocal iis, FabricaDeAlvosIis fabrica)
     {
         switch (argumentos[0])
@@ -73,13 +84,13 @@ internal sealed class ArquivoDeLog : IDisposable
     private readonly object _trava = new object();
     private readonly StreamWriter? _arquivo;
 
-    public ArquivoDeLog()
+    public ArquivoDeLog(string nome)
     {
         try
         {
             string pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AspClassicDebugger");
             Directory.CreateDirectory(pasta);
-            var fluxo = new FileStream(Path.Combine(pasta, "adaptador.log"), FileMode.Create, FileAccess.Write, FileShare.Read);
+            var fluxo = new FileStream(Path.Combine(pasta, nome), FileMode.Create, FileAccess.Write, FileShare.Read);
             _arquivo = new StreamWriter(fluxo, new UTF8Encoding(false)) { AutoFlush = true };
         }
         catch (IOException)

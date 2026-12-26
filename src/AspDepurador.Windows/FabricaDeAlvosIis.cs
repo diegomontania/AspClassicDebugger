@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Security.Principal;
 using AspDepurador.Nucleo;
@@ -88,7 +90,8 @@ public sealed class FabricaDeAlvosIis : IFabricaDeAlvos
 
         public IConexaoAsp? TentarConectar(IOuvinteAsp ouvinte)
         {
-            foreach (int pid in _iis.ListarProcessos(_site.Pool))
+            // Na reciclagem há dois processos por um tempo, e as visitas novas vão para o mais recente.
+            foreach (int pid in _iis.ListarProcessos(_site.Pool).OrderByDescending(ObterInicio))
             {
                 IRemoteDebugApplication? aplicacao = LocalizadorDeAplicacao.Procurar(pid);
                 if (aplicacao != null)
@@ -103,14 +106,30 @@ public sealed class FabricaDeAlvosIis : IFabricaDeAlvos
 
         private bool FoiSubstituido(int pid)
         {
-            IReadOnlyList<int> processos = _iis.ListarProcessos(_site.Pool);
-            if (processos.Count == 1 && processos[0] == pid)
+            try
             {
+                DateTime inicio = ObterInicio(pid);
+                return _iis.ListarProcessos(_site.Pool).Any(outro => outro != pid && ObterInicio(outro) > inicio && LocalizadorDeAplicacao.Procurar(outro) != null);
+            }
+            catch (DepuracaoException erro)
+            {
+                // Uma consulta que falhou não é motivo para derrubar a sessão: a próxima acontece em seguida.
+                _registrar("Não foi possível conferir os processos do pool: " + erro.Message);
                 return false;
             }
+        }
 
-            _registrar($"Processos do pool: {string.Join(", ", processos)}; conectado a {pid}");
-            return processos.Any(outro => outro != pid && LocalizadorDeAplicacao.Procurar(outro) != null);
+        private static DateTime ObterInicio(int pid)
+        {
+            try
+            {
+                using Process processo = Process.GetProcessById(pid);
+                return processo.StartTime;
+            }
+            catch (Exception erro) when (erro is ArgumentException || erro is InvalidOperationException || erro is Win32Exception)
+            {
+                return DateTime.MinValue;
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
     private readonly IOuvinteAsp _ouvinte;
     private readonly ISet<int> _portasDoSite;
     private readonly Action<string> _registrar;
+    private bool _parado;
 
     internal ArvoreDeDocumentos(IRemoteDebugApplication aplicacao, IOuvinteAsp ouvinte, ISet<int> portasDoSite, Action<string> registrar)
     {
@@ -37,21 +38,30 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
 
     internal void Parar()
     {
+        KeyValuePair<IConnectionPoint, int>[] inscricoes;
         lock (_trava)
         {
-            foreach (KeyValuePair<IConnectionPoint, int> inscricao in _inscricoes)
-            {
-                try
-                {
-                    inscricao.Key.Unadvise(inscricao.Value);
-                }
-                catch (COMException)
-                {
-                    // O nó já não existe no ASP.
-                }
-            }
-
+            _parado = true;
+            inscricoes = _inscricoes.ToArray();
             _inscricoes.Clear();
+        }
+
+        // Fora da trava: o ASP pode estar esperando a resposta de um aviso que precisa dela.
+        foreach (KeyValuePair<IConnectionPoint, int> inscricao in inscricoes)
+        {
+            Cancelar(inscricao.Key, inscricao.Value);
+        }
+    }
+
+    private static void Cancelar(IConnectionPoint ponto, int inscricao)
+    {
+        try
+        {
+            ponto.Unadvise(inscricao);
+        }
+        catch (Exception erro) when (erro is COMException || erro is InvalidCastException || erro is UnauthorizedAccessException)
+        {
+            // O nó já não existe no ASP.
         }
     }
 
@@ -96,8 +106,10 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
 
     private void Percorrer(IDebugApplicationNode no, DocumentoAsp? pai)
     {
-        Inscrever(no);
-        DocumentoAsp? documento = Incluir(no, pai);
+        // Um nó que falha não pode impedir os outros nem derrubar a conexão.
+        DocumentoAsp? documento = pai;
+        Proteger(() => Inscrever(no));
+        Proteger(() => documento = Incluir(no, pai));
         foreach (IDebugApplicationNode filho in ListarFilhos(no))
         {
             Percorrer(filho, documento);
@@ -111,7 +123,7 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
             return pai;
         }
 
-        DocumentoAsp documento;
+        var documento = new DocumentoAsp(no, texto, pai);
         lock (_trava)
         {
             if (_documentos.TryGetValue(texto, out DocumentoAsp? conhecido))
@@ -119,13 +131,12 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
                 return conhecido;
             }
 
-            documento = new DocumentoAsp(no, texto, pai);
             _documentos[texto] = documento;
         }
 
         if (EhDoSite(documento))
         {
-            _ouvinte.AoCarregarDocumento(documento);
+            Proteger(() => _ouvinte.AoCarregarDocumento(documento));
         }
 
         return documento;
@@ -178,8 +189,14 @@ public sealed class ArvoreDeDocumentos : IDebugApplicationNodeEvents
         ponto!.Advise(this, out int inscricao);
         lock (_trava)
         {
-            _inscricoes.Add(new KeyValuePair<IConnectionPoint, int>(ponto, inscricao));
+            if (!_parado)
+            {
+                _inscricoes.Add(new KeyValuePair<IConnectionPoint, int>(ponto, inscricao));
+                return;
+            }
         }
+
+        Cancelar(ponto, inscricao);
     }
 
     private static IReadOnlyList<IDebugApplicationNode> ListarFilhos(IDebugApplicationNode no)

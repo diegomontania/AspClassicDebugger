@@ -133,7 +133,13 @@ public sealed class ResolvedorDeCaminhos
 
     private static string NomeDoArquivo(string nome) => nome.Substring(nome.LastIndexOfAny(new[] { '/', '\\' }) + 1);
 
-    private static string LerArquivo(string arquivo) => File.ReadAllText(arquivo, Encoding.GetEncoding(1252));
+    private static string LerArquivo(string arquivo)
+    {
+        // O editor pode estar com o arquivo aberto para gravação.
+        using var fluxo = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var leitor = new StreamReader(fluxo, Encoding.GetEncoding(1252));
+        return leitor.ReadToEnd();
+    }
 
     /// <summary>Descarta acentos e quebras: o ASP pode ter lido o arquivo com outra codificação.</summary>
     private static string Normalizar(string texto) => ForaDoAscii.Replace(texto.Replace("\r", string.Empty), string.Empty).TrimEnd();

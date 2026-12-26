@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
 namespace AspDepurador.Nucleo;
@@ -13,6 +14,8 @@ public sealed class SessaoDap : IOuvinteAsp
     private const int IdDaThread = 1;
     private const int LimitePadraoDaExpressaoEmMs = 5000;
     private static readonly TimeSpan IntervaloDoVigia = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan LimiteDoVigia = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan LimiteDasRetomadas = TimeSpan.FromSeconds(3);
 
     private readonly CanalDap _canal;
     private readonly IFabricaDeAlvos _fabrica;
@@ -20,6 +23,7 @@ public sealed class SessaoDap : IOuvinteAsp
     private readonly ManualResetEventSlim _encerrar = new ManualResetEventSlim();
     private readonly object _trava = new object();
     private readonly Queue<IParadaAsp> _paradasNaFila = new Queue<IParadaAsp>();
+    private readonly List<Task> _retomadasNoEncerramento = new List<Task>();
 
     private IAlvoAsp? _alvo;
     private QuadroDeBreakpoints? _breakpoints;
@@ -28,6 +32,7 @@ public sealed class SessaoDap : IOuvinteAsp
     private Thread? _vigia;
     private int _proximoIdDeQuadro = 1;
     private bool _pausaPedida;
+    private bool _encerrando;
 
     public SessaoDap(CanalDap canal, IFabricaDeAlvos fabrica, Action<string> registrar)
     {
@@ -68,15 +73,15 @@ public sealed class SessaoDap : IOuvinteAsp
 
     public void AoParar(IParadaAsp parada)
     {
-        if (_encerrar.IsSet)
-        {
-            // A parada chegou durante o encerramento: ninguém mais vai mandá-la seguir.
-            ThreadPool.QueueUserWorkItem(_ => RetomarNoAsp(parada, AcaoDeRetomada.Continuar));
-            return;
-        }
-
         lock (_trava)
         {
+            if (_encerrando)
+            {
+                // Ninguém mais vai mandar esta parada seguir.
+                _retomadasNoEncerramento.Add(Task.Run(() => TentarRetomar(parada, AcaoDeRetomada.Continuar)));
+                return;
+            }
+
             _paradasNaFila.Enqueue(parada);
         }
 
@@ -242,7 +247,8 @@ public sealed class SessaoDap : IOuvinteAsp
         if (_inspecao == null)
         {
             // Sem a pilha não há o que mostrar, e a página não pode ficar presa.
-            RetomarNoAsp(parada, AcaoDeRetomada.Continuar);
+            TentarRetomar(parada, AcaoDeRetomada.Continuar);
+            ApresentarProximaParada();
             return;
         }
 
@@ -254,8 +260,10 @@ public sealed class SessaoDap : IOuvinteAsp
         }
 
         _registrar("Parou em " + DescreverPrimeiroQuadro());
-        EnviarEvento("stopped", new { reason = motivo, threadId = IdDaThread, allThreadsStopped = true });
+        InformarParada(motivo);
     }
+
+    private void InformarParada(string motivo) => EnviarEvento("stopped", new { reason = motivo, threadId = IdDaThread, allThreadsStopped = true });
 
     private static string TraduzirMotivo(MotivoDaParada motivo)
     {
@@ -278,30 +286,52 @@ public sealed class SessaoDap : IOuvinteAsp
 
     private void Retomar(AcaoDeRetomada acao)
     {
-        IParadaAsp? parada;
+        InspecaoDaParada? inspecao;
         lock (_trava)
         {
-            parada = _inspecao?.Parada;
+            // Sai antes de retomar: a próxima parada pode chegar em seguida.
+            inspecao = _inspecao;
             _inspecao = null;
         }
 
-        if (parada != null)
+        if (inspecao != null && !TentarRetomar(inspecao.Parada, acao))
         {
-            RetomarNoAsp(parada, acao);
+            ManterParada(inspecao);
+            return;
         }
 
         ApresentarProximaParada();
     }
 
-    private void RetomarNoAsp(IParadaAsp parada, AcaoDeRetomada acao)
+    /// <summary>O ASP recusou a retomada: a página continua parada, e o usuário pode tentar de novo.</summary>
+    private void ManterParada(InspecaoDaParada inspecao)
+    {
+        lock (_trava)
+        {
+            if (_encerrando || _inspecao != null)
+            {
+                _paradasNaFila.Enqueue(inspecao.Parada);
+                return;
+            }
+
+            _inspecao = inspecao;
+        }
+
+        Avisar("O ASP não retomou a página. Tente de novo ou encerre a depuração.");
+        InformarParada(TraduzirMotivo(inspecao.Parada.Motivo));
+    }
+
+    private bool TentarRetomar(IParadaAsp parada, AcaoDeRetomada acao)
     {
         try
         {
             parada.Retomar(acao);
+            return true;
         }
         catch (Exception erro)
         {
             _registrar($"Falha ao retomar: {erro.GetType().Name} 0x{erro.HResult:X8}");
+            return false;
         }
     }
 
@@ -438,10 +468,12 @@ public sealed class SessaoDap : IOuvinteAsp
         {
             do
             {
-                if (_conexao == null)
+                IConexaoAsp? conexao = _conexao;
+                if (conexao == null)
                 {
-                    _conexao = _alvo!.TentarConectar(this);
-                    if (_conexao != null)
+                    conexao = _alvo!.TentarConectar(this);
+                    _conexao = conexao;
+                    if (conexao != null)
                     {
                         avisouEspera = false;
                         Avisar("Conectado ao site. Abra a página no navegador.");
@@ -452,7 +484,7 @@ public sealed class SessaoDap : IOuvinteAsp
                         Avisar("O site ainda não está no ar. Abra qualquer página dele para começar.");
                     }
                 }
-                else if (!_conexao.EstaAtiva)
+                else if (!conexao.EstaAtiva && !_encerrar.IsSet)
                 {
                     PerderConexao();
                 }
@@ -475,33 +507,58 @@ public sealed class SessaoDap : IOuvinteAsp
     private void PerderConexao()
     {
         Avisar("O site saiu do ar (pool reciclado?). Os breakpoints voltam a valer quando ele retornar.");
+        bool haviaParada;
         lock (_trava)
         {
-            _inspecao = null;
-            _paradasNaFila.Clear();
+            haviaParada = _inspecao != null;
+            _pausaPedida = false;
         }
 
-        Desconectar();
-        _breakpoints!.EsquecerDocumentos();
+        // Na reciclagem, o processo antigo ainda pode ter páginas terminando.
+        LimparAsp(_breakpoints!.DesmarcarTudo);
+        _breakpoints.EsquecerDocumentos();
+        if (haviaParada)
+        {
+            EnviarEvento("continued", new { threadId = IdDaThread, allThreadsContinued = true });
+        }
     }
 
     private void Encerrar()
     {
-        if (_encerrar.IsSet)
+        lock (_trava)
         {
-            return;
+            if (_encerrando)
+            {
+                return;
+            }
+
+            _encerrando = true;
         }
 
         _encerrar.Set();
-        _vigia?.Join();
-        if (_conexao == null)
+        if (_breakpoints == null)
         {
             return;
         }
 
+        // A página parada vem primeiro: o vigia pode estar esperando uma resposta do IIS.
+        LimparAsp(_breakpoints.Encerrar);
+        if (_vigia?.Join(LimiteDoVigia) == false)
+        {
+            _registrar("O vigia da conexão não terminou a tempo");
+        }
+
+        // O vigia pode ter se conectado durante a primeira limpeza.
+        LimparAsp(_breakpoints.Encerrar);
+        EsperarRetomadas();
+        _registrar("Sessão encerrada");
+    }
+
+    private void LimparAsp(Action desmarcar)
+    {
         try
         {
-            _breakpoints!.DesmarcarTudo();
+            desmarcar();
         }
         catch (Exception erro)
         {
@@ -510,7 +567,17 @@ public sealed class SessaoDap : IOuvinteAsp
 
         LiberarParadas();
         Desconectar();
-        _registrar("Sessão encerrada");
+    }
+
+    private void EsperarRetomadas()
+    {
+        Task[] retomadas;
+        lock (_trava)
+        {
+            retomadas = _retomadasNoEncerramento.ToArray();
+        }
+
+        Task.WaitAll(retomadas, LimiteDasRetomadas);
     }
 
     private void LiberarParadas()
@@ -530,22 +597,21 @@ public sealed class SessaoDap : IOuvinteAsp
 
         foreach (IParadaAsp parada in paradas)
         {
-            RetomarNoAsp(parada, AcaoDeRetomada.Continuar);
+            TentarRetomar(parada, AcaoDeRetomada.Continuar);
         }
     }
 
     private void Desconectar()
     {
+        IConexaoAsp? conexao = Interlocked.Exchange(ref _conexao, null);
         try
         {
-            _conexao?.Dispose();
+            conexao?.Dispose();
         }
         catch (Exception erro)
         {
             _registrar($"Falha ao desconectar: {erro.GetType().Name} 0x{erro.HResult:X8}");
         }
-
-        _conexao = null;
     }
 
     // ---- mensagens

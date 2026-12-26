@@ -111,7 +111,7 @@ public sealed class PacoteAsp : AsyncPackage
         }
 
         await JoinableTaskFactory.SwitchToMainThreadAsync();
-        string pergunta = $"A depuração ASP está desligada no site \"{site.Nome}\". Ligar agora?\n\nO IIS reinicia a aplicação do site, e as sessões abertas nele se perdem. A opção continua ligada até você desligá-la neste menu.";
+        string pergunta = $"A depuração ASP está desligada no site \"{site.Nome}\". Ligar agora?\n\nO IIS reinicia a aplicação do site, e as sessões abertas nele se perdem. A opção continua ligada até você desligá-la neste menu. Enquanto isso, um erro de script sem o depurador conectado pode abrir a janela do Just-In-Time Debugger e deixar a página esperando.";
         if (!Perguntar(pergunta))
         {
             return false;

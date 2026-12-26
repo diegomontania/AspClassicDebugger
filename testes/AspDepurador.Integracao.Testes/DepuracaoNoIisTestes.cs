@@ -157,6 +157,7 @@ public sealed class DepuracaoNoIisTestes : IDisposable
         Assert.Equal("1", ExecutarComando("--liberar " + Site).Trim());
 
         Assert.Equal("fim", Resultado(presa));
+        Assert.Equal("fim", Resultado(Visitar(_pagina)));
     }
 
     [Fact]
@@ -186,7 +187,7 @@ public sealed class DepuracaoNoIisTestes : IDisposable
         Gravar("<%", "x = 1", "Response.Write \"fim\"", "%>");
         Conectar(_pagina, 2);
 
-        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"inetsrv\appcmd.exe"), "recycle apppool /apppool.name:" + Site) { UseShellExecute = false, CreateNoWindow = true })!.WaitForExit();
+        ExecutarAppCmd("recycle apppool /apppool.name:" + Site);
         _vs!.EsperarEvento("output", corpo => ((string?)corpo["output"])!.Contains("saiu do ar"), 12000);
         Terminou(Visitar("simples.asp"), 8000);
         try
@@ -221,6 +222,68 @@ public sealed class DepuracaoNoIisTestes : IDisposable
     {
         JToken site = JArray.Parse(ExecutarComando("--listar-sites")).Single(item => (string?)item["nome"] == Site);
         Assert.True((bool)site["depuracao"]!);
+    }
+
+    [Fact]
+    public void Deve_AtenderProximaVisita_Quando_EncerraComPausaPendente()
+    {
+        Gravar("<%", "x = 1", "Response.Write \"fim\"", "%>");
+        Conectar(_pagina, 100);
+        _vs!.PedirComSucesso("pause");
+
+        _vs.PedirComSucesso("disconnect");
+
+        Assert.Equal("fim", Resultado(Visitar(_pagina)));
+    }
+
+    [Fact]
+    public void Deve_TerminarAsDuasPaginas_Quando_EncerraComOutraEsperando()
+    {
+        Gravar("<%", "x = 1", "Response.Write \"fim\"", "%>");
+        Conectar(_pagina, 2);
+        Task<string> primeira = Visitar(_pagina);
+        EsperarParada("breakpoint", _pagina, 2);
+        Task<string> segunda = Visitar(_pagina);
+        Task<string> outra = Visitar("incluir.asp");
+        Assert.False(Terminou(segunda, 500), "a segunda página deveria esperar");
+
+        _vs!.PedirComSucesso("disconnect");
+
+        Assert.Equal("fim", Resultado(primeira));
+        Assert.Equal("fim", Resultado(segunda));
+        Assert.Equal("contador=42", Resultado(outra));
+        Assert.Equal("fim", Resultado(Visitar(_pagina)));
+    }
+
+    [Fact]
+    public void Deve_ContinuarRespondendo_Quando_BreakpointsMudamEnquantoPaginasCarregam()
+    {
+        Conectar(_pagina, 100);
+        for (int volta = 0; volta < 15; volta++)
+        {
+            // Mudar o conteúdo faz o ASP descartar o documento e carregar outro.
+            Gravar("<%", "x = " + volta, "Response.Write x", "%>");
+            File.SetLastWriteTime(Pasta + _pagina, DateTime.Now.AddSeconds(volta));
+            Task<string> visita = Visitar(_pagina);
+            DefinirBreakpoints(_pagina, 90 + volta);
+            DefinirBreakpoints("comum.inc", 90 + volta);
+            Resultado(visita);
+        }
+    }
+
+    [Fact]
+    public void Deve_LerOsAcentos_Quando_SiteTemNomeAcentuado()
+    {
+        const string Acentuado = "ASPDEBUG_ação";
+        ExecutarAppCmd($"add site /name:\"{Acentuado}\" /bindings:http/127.0.0.1:8098: /physicalPath:\"{Pasta.TrimEnd('\\')}\" /serverAutoStart:false");
+        try
+        {
+            Assert.Contains(JArray.Parse(ExecutarComando("--listar-sites")), item => (string?)item["nome"] == Acentuado);
+        }
+        finally
+        {
+            ExecutarAppCmd($"delete site \"{Acentuado}\"");
+        }
     }
 
     private void Conectar(string arquivo, int linha)
@@ -267,7 +330,15 @@ public sealed class DepuracaoNoIisTestes : IDisposable
     private static Process IniciarAdaptador(string argumentos = "")
     {
         string arquivo = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AspDepurador.Adaptador.exe");
-        return Process.Start(new ProcessStartInfo(arquivo, argumentos) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        return Process.Start(new ProcessStartInfo(arquivo, argumentos) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 })!;
+    }
+
+    private static void ExecutarAppCmd(string argumentos)
+    {
+        string arquivo = Path.Combine(Environment.SystemDirectory, @"inetsrv\appcmd.exe");
+        using Process processo = Process.Start(new ProcessStartInfo(arquivo, argumentos) { UseShellExecute = false, CreateNoWindow = true })!;
+        processo.WaitForExit();
+        Assert.Equal(0, processo.ExitCode);
     }
 
     private static string ExecutarComando(string argumentos)

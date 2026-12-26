@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using AspDepurador.Nucleo;
 
@@ -27,7 +28,7 @@ public sealed class SiteDoIis
 public sealed class IisLocal
 {
     private const string SecaoAsp = "/section:system.webServer/asp";
-    private const int LimiteEmMs = 15000;
+    private const int LimiteEmMs = 10000;
     private static readonly string AppCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"inetsrv\appcmd.exe");
 
     public IReadOnlyList<SiteDoIis> ListarSites() => ListarPoolsPorSite().Select(par => CriarSite(par.Key, par.Value)).ToList();
@@ -143,18 +144,20 @@ public sealed class IisLocal
 
         var inicio = new ProcessStartInfo(AppCmd, string.Join(" ", argumentos.Select(Citar)))
         {
+            // Sem CreateNoWindow, o appcmd usa o console deste processo e responde em UTF-8. Com ele, perderia os acentos.
             UseShellExecute = false,
-            CreateNoWindow = true,
             RedirectStandardOutput = true,
             StandardOutputEncoding = Encoding.GetEncoding(Console.OutputEncoding.CodePage),
         };
         using Process processo = Process.Start(inicio)!;
-        string saida = processo.StandardOutput.ReadToEnd();
-        if (!processo.WaitForExit(LimiteEmMs))
+        Task<string> leitura = processo.StandardOutput.ReadToEndAsync();
+        if (!leitura.Wait(LimiteEmMs) || !processo.WaitForExit(LimiteEmMs))
         {
             processo.Kill();
             throw new DepuracaoException("O IIS demorou demais para responder.");
         }
+
+        string saida = leitura.Result;
 
         // "list" sem resultado também devolve 1: só interessa quando há mensagem de erro.
         if (processo.ExitCode != 0 && saida.IndexOf("ERROR", StringComparison.OrdinalIgnoreCase) >= 0)

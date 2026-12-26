@@ -13,19 +13,23 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
 {
     private const int NaoImplementado = unchecked((int)0x80004001);
     private static readonly TimeSpan IntervaloDaConferencia = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan LimiteDasRetomadas = TimeSpan.FromSeconds(2);
 
     private readonly IRemoteDebugApplication _aplicacao;
     private readonly IOuvinteAsp _ouvinte;
     private readonly ArvoreDeDocumentos _documentos;
     private readonly Func<bool> _foiSubstituida;
+    private readonly Action<string> _registrar;
     private readonly Stopwatch _desdeAUltimaConferencia = Stopwatch.StartNew();
     private volatile ParadaAsp? _ultimaParada;
     private volatile bool _fechada;
     private volatile bool _descartada;
+    private int _retomadasPendentes;
 
     private ConexaoAsp(IRemoteDebugApplication aplicacao, IOuvinteAsp ouvinte, ISet<int> portasDoSite, Func<bool> foiSubstituida, Action<string> registrar)
     {
         _foiSubstituida = foiSubstituida;
+        _registrar = registrar;
         _aplicacao = aplicacao;
         _ouvinte = ouvinte;
         _documentos = new ArvoreDeDocumentos(aplicacao, ouvinte, portasDoSite, registrar);
@@ -52,7 +56,17 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
             }
         }
 
-        conexao._documentos.Acompanhar();
+        try
+        {
+            conexao._documentos.Acompanhar();
+        }
+        catch
+        {
+            // Sem isto o ASP continuaria preso a um depurador que ninguém mais controla.
+            conexao.Dispose();
+            throw;
+        }
+
         return conexao;
     }
 
@@ -61,8 +75,37 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
     public void Dispose()
     {
         _descartada = true;
-        _documentos.Parar();
-        _aplicacao.DisconnectDebugger();
+        try
+        {
+            _documentos.Parar();
+        }
+        finally
+        {
+            // Também retoma uma página que tenha parado sem ninguém ver.
+            int esquecidas = SessaoOrfa.Liberar(_aplicacao);
+            if (esquecidas > 0)
+            {
+                _registrar($"Páginas liberadas ao desconectar: {esquecidas}");
+            }
+
+            SpinWait.SpinUntil(() => Volatile.Read(ref _retomadasPendentes) == 0, LimiteDasRetomadas);
+        }
+    }
+
+    private void RetomarSemUsuario(ParadaAsp parada)
+    {
+        try
+        {
+            parada.Retomar(AcaoDeRetomada.Continuar);
+        }
+        catch (Exception erro)
+        {
+            _registrar($"Falha ao retomar depois de desconectar: {erro.GetType().Name} 0x{erro.HResult:X8}");
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _retomadasPendentes);
+        }
     }
 
     /// <summary>
@@ -78,7 +121,9 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
 
         bool perdeu = _foiSubstituida();
         _desdeAUltimaConferencia.Restart();
-        return perdeu;
+
+        // Uma página pode ter parado enquanto o IIS respondia.
+        return perdeu && _ultimaParada?.FoiRetomada != false;
     }
 
     int IApplicationDebugger.QueryAlive() => 0;
@@ -97,7 +142,8 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
         var parada = new ParadaAsp(_aplicacao, thread, motivo, _documentos);
         if (_descartada)
         {
-            ThreadPool.QueueUserWorkItem(_ => parada.Retomar(AcaoDeRetomada.Continuar));
+            Interlocked.Increment(ref _retomadasPendentes);
+            ThreadPool.QueueUserWorkItem(_ => RetomarSemUsuario(parada));
         }
         else
         {

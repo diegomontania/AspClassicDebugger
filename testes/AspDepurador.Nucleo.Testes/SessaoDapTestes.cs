@@ -218,6 +218,84 @@ public sealed class SessaoDapTestes : IDisposable
     }
 
     [Fact]
+    public void Deve_NaoMarcarNemPrender_Quando_AspAvisaDuranteOEncerramento()
+    {
+        Iniciar(Pagina, 5);
+        _asp.AoDesconectar = () =>
+        {
+            _asp.Ouvinte!.AoCarregarDocumento(_pagina);
+            Parar(MotivoDaParada.Breakpoint, Quadro(_pagina, 5));
+        };
+
+        _vs.PedirComSucesso("disconnect");
+
+        ConferirFimDaSessao();
+        Assert.Empty(_pagina.LinhasMarcadas);
+        Assert.Single(_asp.Retomadas);
+    }
+
+    [Fact]
+    public void Deve_LiberarAPagina_Quando_ConsultaAoIisNaoResponde()
+    {
+        PararNaPagina();
+        _asp.ConsultaLiberada.Reset();
+        System.Threading.Thread.Sleep(400);
+        try
+        {
+            _vs.CairSemAvisar();
+            Assert.True(_asp.Retomadas.TryTake(out _, 2000), "a página continuou presa");
+        }
+        finally
+        {
+            _asp.ConsultaLiberada.Set();
+        }
+    }
+
+    [Fact]
+    public void Deve_LiberarAPaginaESairDaParada_Quando_PoolReciclaComPaginaParada()
+    {
+        PararNaPagina();
+
+        _asp.EstaNoAr = false;
+
+        Assert.True(_asp.Retomadas.TryTake(out _, 3000), "a página continuou presa");
+        _vs.EsperarEvento("continued");
+        Assert.True(_asp.Desconectou.Wait(3000));
+        Assert.Empty(_pagina.LinhasMarcadas);
+    }
+
+    [Fact]
+    public void Deve_ContinuarParado_Quando_AspRecusaARetomada()
+    {
+        PararNaPagina();
+        _asp.RetomadasRecusadas = 1;
+
+        _vs.PedirComSucesso("continue");
+
+        _vs.EsperarEvento("stopped");
+        _vs.PedirComSucesso("continue");
+        Assert.True(_asp.Retomadas.TryTake(out _, 3000));
+    }
+
+    [Fact]
+    public void Deve_PausarDeNovo_Quando_PoolReciclouComPausaPendente()
+    {
+        Iniciar(Pagina, 5);
+        _vs.EsperarEvento("output", corpo => ((string?)corpo["output"])!.Contains("Conectado"));
+        _vs.PedirComSucesso("pause");
+        _asp.EstaNoAr = false;
+        Assert.True(_asp.Desconectou.Wait(3000));
+        _asp.EstaNoAr = true;
+        Assert.True(_asp.Conectou.Wait(3000));
+        _vs.EsperarEvento("output", corpo => ((string?)corpo["output"])!.Contains("saiu do ar"));
+        _vs.EsperarEvento("output", corpo => ((string?)corpo["output"])!.Contains("Conectado"));
+
+        _vs.PedirComSucesso("pause");
+
+        Assert.Equal(2, _asp.Pausas);
+    }
+
+    [Fact]
     public void Deve_RecusarOInicio_Quando_SiteNaoPodeSerDepurado()
     {
         _asp.ErroAoPreparar = "Abra o Visual Studio como administrador.";
@@ -277,6 +355,14 @@ public sealed class SessaoDapTestes : IDisposable
     private static QuadroFalso Quadro(IDocumentoAsp documento, int linha, params IVariavelAsp[] variaveis) =>
         new QuadroFalso("VBScript global code", documento, linha, variaveis);
 
+    private void PararNaPagina()
+    {
+        Iniciar(Pagina, 5);
+        _asp.Ouvinte!.AoCarregarDocumento(_pagina);
+        Parar(MotivoDaParada.Breakpoint, Quadro(_pagina, 5));
+        _vs.EsperarEvento("stopped");
+    }
+
     private void Parar(MotivoDaParada motivo, params IQuadroAsp[] quadros) => _asp.Ouvinte!.AoParar(new ParadaFalsa(_asp, motivo, quadros));
 
     private int PararEObterQuadro(IQuadroAsp quadro)
@@ -295,6 +381,8 @@ public sealed class SessaoDapTestes : IDisposable
         Assert.Equal(new[] { "retomar", "desconectar" }, _asp.Historico);
         Assert.Equal(AcaoDeRetomada.Continuar, _asp.Retomadas.Take());
         Assert.Empty(_pagina.LinhasMarcadas);
-        Assert.True(_vs.Sessao.Wait(3000), "a sessão não terminou");
+        ConferirFimDaSessao();
     }
+
+    private void ConferirFimDaSessao() => Assert.True(_vs.Sessao.Wait(3000), "a sessão não terminou");
 }
