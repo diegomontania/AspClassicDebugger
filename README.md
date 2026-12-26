@@ -1,48 +1,81 @@
-# ASP Classic Debugger
+# ASP Classic Debugger — Classic ASP debugging for Visual Studio 2026
 
-Debug classic ASP (VBScript) pages running on your local IIS, inside Visual Studio 2026.
+Visual Studio 2026 cannot debug classic ASP. The Script debugger that shipped with Visual Studio 2022 is gone, so a breakpoint in an `.asp` page never stops, and the way out is `Response.Write` or keeping the old version installed. ASP Classic Debugger brings breakpoints, stepping and variables back to classic ASP, without changing a line of your code.
 
-*Versão em português logo abaixo.*
+*[Versão em português](#português)*
+
+**In action**: a breakpoint in the page, F5, the variables, a step into the include file and the result:
 
 ![Debugging a classic ASP page: breakpoint, variables and stepping into an include file](marketplace/images/debugging.gif)
 
-## Features
-
-- Breakpoints in `.asp` pages and `#include` files, active from the first request
-- Step Into, Step Over, Step Out and Continue
-- Call stack, local and global variables
-- Watch window with VBScript expressions
-- **F5** starts debugging when an `.asp`, `.inc` or `.asa` file is open
-- Toolbar button to choose the IIS site, turn ASP debugging on or off and release a page that got stuck
-- Menus and messages in English, Spanish, French, Simplified Chinese and Brazilian Portuguese, following your Windows display language
+**One button**: start debugging, choose the IIS site or turn ASP debugging off from the toolbar:
 
 ![ASP Classic toolbar button and its options](marketplace/images/options.png)
 
-## Requirements
+## The problem
 
-- Visual Studio 2026 (18.x), 64-bit, **running as administrator**
-- IIS with classic ASP on the same computer
-- 64-bit application pool with a single worker process
-- VBScript pages
+Classic ASP still runs in production, but debugging it now takes a second Visual Studio. This is what changes in Visual Studio 2026:
+
+| Task | Without the extension | With the extension |
+|---|---|---|
+| See a variable in the middle of a page | `Response.Write` and refresh | Locals and Watch windows |
+| Follow a call into an `#include` | Read the files side by side | F11 |
+| Find out who called a function | Search the code | Call Stack window |
+| Find the line of a script error | Read the error page | File and line in the Output window |
 
 ## How to use
 
-1. Open Visual Studio as administrator and open the folder of your site.
+1. Open Visual Studio 2026 **as administrator** and open the folder of your site.
 2. Open an `.asp` page and set a breakpoint.
-3. Press **F5** and choose the IIS site. The choice is saved for that folder.
-4. Wait for the "Connected to the site" message in the Output window.
+3. Press **F5** and choose the IIS site. The choice is saved for that folder. If ASP debugging is off on the site, the extension offers to turn it on.
+4. Wait for "Connected to the site" in the Output window.
 5. Open the page in your browser.
 
-If the site has no worker process yet, open any page once and wait for the connection.
+If the Output window says that the site is not running yet, open any of its pages once to start it.
+
+## What it does
+
+| Feature | How | Where |
+|---|---|---|
+| Breakpoints | In `.asp` pages and `#include` files, active from the first request | `AspDepurador.Nucleo/QuadroDeBreakpoints.cs` |
+| Stepping | Step Into (F11), Step Over (F10), Step Out (Shift+F11) and Continue (F5), crossing include files | `AspDepurador.Nucleo/SessaoDap.cs` |
+| Call stack and variables | Locals of the current function and page globals | `AspDepurador.Nucleo/InspecaoDaParada.cs` |
+| Watch | VBScript expressions evaluated in the stopped page, with a time limit | `AspDepurador.Windows/ParadaAsp.cs` |
+| Script errors | Shows the file and line in the Output window and lets the page report the error as usual | `AspDepurador.Nucleo/SessaoDap.cs` |
+| F5 | Starts ASP debugging only when an `.asp`, `.inc` or `.asa` file is open; other projects keep their own F5 | `AspDepurador.Plugin/AtalhoF5.cs` |
+| IIS sites | Lists the local sites, remembers one per folder and turns ASP debugging on or off | `AspDepurador.Windows/IisLocal.cs` |
+| Stuck page release | Frees a page left waiting by a debugger that no longer exists | `AspDepurador.Windows/SessaoOrfa.cs` |
+| Five languages | English, Spanish, French, Simplified Chinese and Brazilian Portuguese, following the Windows display language | `AspDepurador.Nucleo/Textos.cs` |
+
+## Requirements
+
+- Visual Studio 2026 (18.x), 64-bit, running as administrator. Windows does not let a standard user access the IIS process.
+- IIS with classic ASP on the same computer.
+- A 64-bit application pool with a single worker process.
+- Pages written in VBScript.
 
 ## Before you use it
 
 - **Use it on development computers only.** While a page is stopped at a breakpoint, every other request to that site waits.
-- Turning ASP debugging on or off restarts the site's application, and sessions are lost.
-- With ASP debugging on and no debugger connected, a script error can open the Just-In-Time Debugger window and leave the page waiting. Turn debugging off when you are done.
-- Expressions typed in the Watch window really run in your page.
+- **Turning ASP debugging on or off restarts the site's application**, and its open sessions are lost.
+- **Turn ASP debugging off when you are done.** With it on and no debugger connected, a script error can open the Just-In-Time Debugger window and leave the page waiting.
+- **Watch expressions really run in your page.** An expression that changes data changes it for real.
 
-This is a preview version. JScript, 32-bit application pools and remote servers are not supported.
+## Design goals
+
+- **Never leave a page stuck.** A stopped page holds the whole site. Ending the session releases the page first and does everything else later.
+- **Do not hide errors.** A script error behaves in the page exactly as it would without a debugger.
+- **Keep the editor safe.** The debugger runs in its own process, so a failure in it does not take Visual Studio down.
+- **Use public interfaces only.** It is built on the script debugging interfaces of the Windows SDK and the Debug Adapter Protocol. Nothing was copied from the Visual Studio 2022 debugger, and you do not need that version installed.
+- **Logic that does not need IIS lives apart.** The session, breakpoints and path resolution are tested with `dotnet test`, without opening Visual Studio. A second set of tests runs against a real IIS site.
+
+## What is deliberately out, and why
+
+- **JScript and 32-bit application pools.** Not supported in this version.
+- **Stopping on script errors.** The extension reports the line but does not stop there. Set a breakpoint before it to inspect the variables.
+- **Remote servers.** A breakpoint stops the site for everyone, so the extension only works with IIS on your own computer.
+- **ASP.NET pages.** Visual Studio already debugs `.aspx`.
+- **Coloring and IntelliSense.** That is the job of [ASP Classic Syntax Highlight](https://marketplace.visualstudio.com/items?itemName=diegomontania.ASPClassicSyntaxHighlight). The two extensions are independent.
 
 ## Building from source
 
@@ -63,6 +96,10 @@ The IIS tests need administrator rights and a test site created by `scripts\cria
 | `src/AspDepurador.Plugin` | Visual Studio menus, windows and engine registration |
 
 Design decisions are in `docs/adr`.
+
+## Feedback
+
+This is a preview version. Found a page that does not stop where it should? [Open an issue](https://github.com/diegomontania/AspClassicDebugger/issues) with a minimal sample, and leave out passwords and company data. The source code is on [GitHub](https://github.com/diegomontania/AspClassicDebugger), under the MIT license.
 
 ## License
 
