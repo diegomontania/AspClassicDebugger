@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2142" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.13.1091" PrivateAssets="all" />
     <ProjectReference Include="..\AspDepurador.Adaptador\AspDepurador.Adaptador.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" IncludeOutputGroupsInVSIX="" />
   </ItemGroup>
   <ItemGroup>
