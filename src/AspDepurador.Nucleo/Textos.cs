@@ -100,6 +100,13 @@ public static class Textos
         "La demande n'indique pas de frame de pile.",
         "请求缺少堆栈帧。");
 
+    public static string ParadaSemErro => Idioma.Escolher(
+        "The page did not stop because of an error.",
+        "A página não parou por causa de um erro.",
+        "La página no se detuvo por un error.",
+        "La page ne s'est pas arrêtée à cause d'une erreur.",
+        "页面不是因错误而暂停的。");
+
     public static string ErroDeExecucao(string? documento, int? linha) => Idioma.Escolher(
         $"Runtime error in {documento}, line {linha}",
         $"Erro de execução em {documento}, linha {linha}",

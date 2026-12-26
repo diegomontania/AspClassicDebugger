@@ -98,18 +98,62 @@ public sealed class DepuracaoNoIisTestes : IDisposable
     }
 
     [Fact]
-    public void Deve_MostrarOErroNaPagina_Quando_ScriptFalha()
+    public void Deve_PararNoErroNaoTratado_E_MostrarOErroNaPagina_Quando_ScriptFalha()
     {
         Gravar("<%", "On Error Resume Next", "y = 1 / 0", "Response.Write \"tratado=\" & Err.Number", "On Error Goto 0", "naoExiste.Metodo", "Response.Write \"nao chega\"", "%>");
         Conectar(_pagina, 100);
 
         // Sem depurador conectado, esta página abriria a janela do Just-In-Time Debugger e ficaria presa nela.
-        string resposta = Resultado(Visitar(_pagina));
+        Task<string> resposta = Visitar(_pagina);
 
-        Assert.Contains("tratado=11", resposta);
-        Assert.Contains("Object required", resposta);
-        Assert.DoesNotContain("nao chega", resposta);
-        Assert.False(_vs!.RecebeuEvento("stopped"));
+        // Parar na linha 6 prova que o erro tratado da linha 3 não parou.
+        JToken quadro = EsperarParada("exception", _pagina, 6);
+        Assert.Contains("Object required", (string?)_vs!.PedirComSucesso("exceptionInfo", new { threadId = 1 })["description"]);
+        Assert.Equal("Empty", ObterVariavel(quadro, "naoExiste"));
+        _vs.PedirComSucesso("continue");
+
+        string pagina = Resultado(resposta);
+        Assert.Contains("tratado=11", pagina);
+        Assert.Contains("Object required", pagina);
+        Assert.DoesNotContain("nao chega", pagina);
+        Assert.False(_vs.RecebeuEvento("stopped"));
+    }
+
+    [Fact]
+    public void Deve_MostrarOErroNaPagina_Quando_DepuracaoEncerraNoErro()
+    {
+        Gravar("<%", "naoExiste.Metodo", "%>");
+        Conectar(_pagina, 100);
+        Task<string> resposta = Visitar(_pagina);
+        EsperarParada("exception", _pagina, 2);
+
+        _vs!.PedirComSucesso("disconnect");
+
+        Assert.Contains("Object required", Resultado(resposta));
+    }
+
+    [Fact]
+    public void Deve_ResponderComErro_Quando_PaginaTemErroDeSintaxe()
+    {
+        Gravar("<%", "If x Then", "Response.Write 1", "%>");
+        Conectar(_pagina, 100);
+
+        Assert.Contains("500", Resultado(Visitar(_pagina)));
+    }
+
+    [Fact]
+    public void Deve_ContinuarNoBreakpoint_Quando_ExpressaoDaWatchFalha()
+    {
+        Gravar("<%", "x = 1", "Response.Write \"fim\"", "%>");
+        Conectar(_pagina, 2);
+        Task<string> resposta = Visitar(_pagina);
+        JToken quadro = EsperarParada("breakpoint", _pagina, 2);
+
+        Assert.False((bool)_vs!.Pedir("evaluate", new { expression = "naoExiste.Metodo", frameId = (int)quadro["id"]! })["success"]!);
+        _vs.PedirComSucesso("continue");
+
+        Assert.Equal("fim", Resultado(resposta));
+        Assert.False(_vs.RecebeuEvento("stopped"));
     }
 
     [Fact]

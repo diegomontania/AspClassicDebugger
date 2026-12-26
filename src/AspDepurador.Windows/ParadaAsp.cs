@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using AspDepurador.Nucleo;
 
@@ -21,17 +22,20 @@ internal sealed class ParadaAsp : IParadaAsp
     private readonly IRemoteDebugApplication _aplicacao;
     private readonly IRemoteDebugApplicationThread _thread;
     private readonly ArvoreDeDocumentos _documentos;
+    private readonly Lazy<string?> _descricaoDoErro;
 
-    public ParadaAsp(IRemoteDebugApplication aplicacao, IRemoteDebugApplicationThread thread, int motivo, ArvoreDeDocumentos documentos)
+    public ParadaAsp(IRemoteDebugApplication aplicacao, IRemoteDebugApplicationThread thread, int motivo, object? erro, ArvoreDeDocumentos documentos)
     {
         _aplicacao = aplicacao;
         _thread = thread;
         Motivo = TraduzirMotivo(motivo);
         _documentos = documentos;
+        _descricaoDoErro = new Lazy<string?>(() => LerDescricao(erro));
     }
 
     public MotivoDaParada Motivo { get; }
     public bool FoiRetomada { get; private set; }
+    public string? DescricaoDoErro => _descricaoDoErro.Value;
 
     public IReadOnlyList<IQuadroAsp> ListarQuadros()
     {
@@ -66,6 +70,23 @@ internal sealed class ParadaAsp : IParadaAsp
             FoiRetomada = false;
             throw new DepuracaoException(Textos.RetomadaRecusada($"0x{resultado:X8}"));
         }
+    }
+
+    private static string? LerDescricao(object? erro)
+    {
+        try
+        {
+            if (erro is IErroDoScript detalhes && detalhes.GetExceptionInfo(out System.Runtime.InteropServices.ComTypes.EXCEPINFO info) >= 0)
+            {
+                return info.bstrDescription?.Trim();
+            }
+        }
+        catch (Exception falha) when (falha is COMException || falha is InvalidCastException)
+        {
+            // A linha do erro já basta: a parada não pode falhar por falta da descrição.
+        }
+
+        return null;
     }
 
     private static int TraduzirAcao(AcaoDeRetomada acao)

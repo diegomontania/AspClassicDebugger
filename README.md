@@ -21,7 +21,7 @@ Classic ASP still runs in production, but debugging it now takes a second Visual
 | See a variable in the middle of a page | `Response.Write` and refresh | Locals and Watch windows |
 | Follow a call into an `#include` | Read the files side by side | F11 |
 | Find out who called a function | Search the code | Call Stack window |
-| Find the line of a script error | Read the error page | File and line in the Output window |
+| Find out why a script error happened | Read the error page | Stops on the line, with the error message and the variables |
 
 ## How to use
 
@@ -41,7 +41,7 @@ If the Output window says that the site is not running yet, open any of its page
 | Stepping | Step Into (F11), Step Over (F10), Step Out (Shift+F11) and Continue (F5), crossing include files | `AspDepurador.Nucleo/SessaoDap.cs` |
 | Call stack and variables | Locals of the current function and page globals | `AspDepurador.Nucleo/InspecaoDaParada.cs` |
 | Watch | VBScript expressions evaluated in the stopped page, with a time limit | `AspDepurador.Windows/ParadaAsp.cs` |
-| Script errors | Shows the file and line in the Output window and lets the page report the error as usual | `AspDepurador.Nucleo/SessaoDap.cs` |
+| Script errors | Stops on the line that failed and shows the error message; when you continue, the page reports the error as usual. Errors handled by `On Error Resume Next` do not stop | `AspDepurador.Nucleo/SessaoDap.cs` |
 | F5 | Starts ASP debugging only when an `.asp`, `.inc` or `.asa` file is open; other projects keep their own F5 | `AspDepurador.Plugin/AtalhoF5.cs` |
 | IIS sites | Lists the local sites, remembers one per folder and turns ASP debugging on or off | `AspDepurador.Windows/IisLocal.cs` |
 | Stuck page release | Frees a page left waiting by a debugger that no longer exists | `AspDepurador.Windows/SessaoOrfa.cs` |
@@ -72,7 +72,6 @@ If the Output window says that the site is not running yet, open any of its page
 ## What is deliberately out, and why
 
 - **JScript and 32-bit application pools.** Not supported in this version.
-- **Stopping on script errors.** The extension reports the line but does not stop there. Set a breakpoint before it to inspect the variables.
 - **Remote servers.** A breakpoint stops the site for everyone, so the extension only works with IIS on your own computer.
 - **ASP.NET pages.** Visual Studio already debugs `.aspx`.
 - **Coloring and IntelliSense.** That is the job of [ASP Classic Syntax Highlight](https://marketplace.visualstudio.com/items?itemName=diegomontania.ASPClassicSyntaxHighlight). The two extensions are independent.
@@ -111,7 +110,7 @@ This is a preview version. Found a page that does not stop where it should? [Ope
 
 Depure páginas de ASP clássico (VBScript) do IIS local dentro do Visual Studio 2026.
 
-**Recursos:** breakpoints em páginas e includes, F10, F11, Shift+F11, pilha, variáveis, Watch, F5 em arquivos ASP e botão na barra com as opções do plugin. Menus e mensagens seguem o idioma do Windows (português, inglês, espanhol, francês e chinês simplificado).
+**Recursos:** breakpoints em páginas e includes, parada na linha do erro de script, F10, F11, Shift+F11, pilha, variáveis, Watch, F5 em arquivos ASP e botão na barra com as opções do plugin. Menus e mensagens seguem o idioma do Windows (português, inglês, espanhol, francês e chinês simplificado).
 
 **Requisitos:** Visual Studio 2026 aberto como administrador, IIS com ASP clássico na mesma máquina e pool de 64 bits com um só processo.
 

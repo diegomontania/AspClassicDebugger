@@ -59,6 +59,13 @@ public interface IApplicationDebugger
     [PreserveSig] int onDebuggerEvent(ref Guid iid, IntPtr objeto);
 }
 
+/// <summary>IActiveScriptError: o que o motor de script informa sobre o erro.</summary>
+[ComImport, Guid("EAE1BA61-A4ED-11cf-8F20-00805F2CD064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IErroDoScript
+{
+    [PreserveSig] int GetExceptionInfo(out System.Runtime.InteropServices.ComTypes.EXCEPINFO info);
+}
+
 [ComImport, Guid("51973C34-CB0C-11d0-B5C9-00A0244A0E7A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IDebugApplicationNode
 {

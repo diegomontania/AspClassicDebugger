@@ -89,6 +89,11 @@ try {
     "botão durante a parada: ativo $(Invoke-Vs { $botao.Enabled })"
     Invoke-Vs { $dte.ExecuteCommand('Debug.Start') }
     if ($visita.WaitForExit(8000)) { "F5 na parada continuou a página: $([IO.File]::ReadAllText("$saida\resposta.txt"))" } else { 'F5 na parada: página PRESA' }
+    $comErro = Start-Process curl.exe -ArgumentList "-s -m 60 -o `"$saida\erro.txt`" http://127.0.0.1:8099/erro.asp" -PassThru -WindowStyle Hidden
+    Wait-Parada 'erro de script'
+    Start-Sleep 1; Save-Imagem 'erro-de-script'
+    Invoke-Vs { $dte.ExecuteCommand('Debug.Start') }
+    if ($comErro.WaitForExit(8000)) { "página com erro: $((([IO.File]::ReadAllText("$saida\erro.txt")) -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim())" } else { 'página com erro: PRESA' }
     Invoke-Vs { $dte.ExecuteCommand('Debug.StopDebugging') }
     if ($visita.WaitForExit(8000)) { "página ao encerrar: $([IO.File]::ReadAllText("$saida\resposta.txt"))" } else { 'página ao encerrar: PRESA' }
 }

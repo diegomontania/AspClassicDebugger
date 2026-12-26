@@ -187,16 +187,48 @@ public sealed class SessaoDapTestes : IDisposable
         ConferirEncerramento();
     }
 
+    [Theory]
+    [InlineData("continue")]
+    [InlineData("next")]
+    [InlineData("stepIn")]
+    public void Deve_PararNaLinhaEDepoisDeixarOErroAcontecer_Quando_ScriptFalha(string comando)
+    {
+        Iniciar(Pagina, 5);
+        _asp.Ouvinte!.AoCarregarDocumento(_pagina);
+
+        _asp.Ouvinte.AoParar(new ParadaFalsa(_asp, MotivoDaParada.Erro, Quadro(_pagina, 8, new VariavelFalsa("total", "3"))) { DescricaoDoErro = "Object required" });
+
+        Assert.Equal("exception", (string?)_vs.EsperarEvento("stopped")["reason"]);
+        JToken quadro = _vs.PedirComSucesso("stackTrace", new { threadId = 1 })["stackFrames"]![0]!;
+        Assert.Equal(8, (int)quadro["line"]!);
+        Assert.Contains("linha 8: Object required", (string?)_vs.PedirComSucesso("exceptionInfo", new { threadId = 1 })["description"]);
+        Assert.Empty(_asp.Retomadas);
+        Assert.DoesNotContain(_vs.Log.ToArray(), linha => linha.Contains("Object required"));
+
+        _vs.PedirComSucesso(comando, new { threadId = 1 });
+
+        Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada acao, 3000));
+        Assert.Equal(AcaoDeRetomada.SeguirComErro, acao);
+    }
+
     [Fact]
-    public void Deve_DeixarOErroAcontecer_Quando_ScriptFalha()
+    public void Deve_SeguirSemParar_Quando_ErroNaoTemArquivo()
     {
         Iniciar(Pagina, 5);
 
-        Parar(MotivoDaParada.Erro, Quadro(_pagina, 8));
+        Parar(MotivoDaParada.Erro);
 
         Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada acao, 3000));
         Assert.Equal(AcaoDeRetomada.SeguirComErro, acao);
         Assert.False(_vs.RecebeuEvento("stopped"));
+    }
+
+    [Fact]
+    public void Deve_RecusarDetalhesDoErro_Quando_ParadaEhDeBreakpoint()
+    {
+        PararNaPagina();
+
+        Assert.False((bool)_vs.Pedir("exceptionInfo", new { threadId = 1 })["success"]!);
     }
 
     [Fact]

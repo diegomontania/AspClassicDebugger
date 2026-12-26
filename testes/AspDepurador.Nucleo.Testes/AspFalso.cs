@@ -103,6 +103,7 @@ internal sealed class ParadaFalsa : IParadaAsp
     }
 
     public MotivoDaParada Motivo { get; }
+    public string? DescricaoDoErro { get; set; }
 
     public IReadOnlyList<IQuadroAsp> ListarQuadros() => _quadros;
 

@@ -117,7 +117,7 @@ public sealed class SessaoDap : IOuvinteAsp
         switch (comando)
         {
             case "initialize":
-                Responder(pedido, new { supportsConfigurationDoneRequest = true, supportsEvaluateForHovers = true });
+                Responder(pedido, new { supportsConfigurationDoneRequest = true, supportsEvaluateForHovers = true, supportsExceptionInfoRequest = true });
                 break;
             case "launch":
             case "attach":
@@ -170,6 +170,9 @@ public sealed class SessaoDap : IOuvinteAsp
             case "disconnect":
                 Encerrar();
                 Responder(pedido);
+                break;
+            case "exceptionInfo":
+                Responder(pedido, MontarErro());
                 break;
             case "setExceptionBreakpoints":
                 Responder(pedido);
@@ -254,13 +257,16 @@ public sealed class SessaoDap : IOuvinteAsp
 
         if (parada.Motivo == MotivoDaParada.Erro)
         {
-            IQuadroAsp? quadro = ObterPrimeiroQuadro();
-            Avisar(Textos.ErroDeExecucao(quadro?.Documento?.Nome, quadro?.Linha));
-            Retomar(AcaoDeRetomada.SeguirComErro);
-            return;
+            MostrarNaSaida(DescreverErro(parada));
+            if (ObterPrimeiroQuadro()?.Documento == null)
+            {
+                // Sem um arquivo para mostrar, parar só prenderia o site.
+                Retomar(AcaoDeRetomada.SeguirComErro);
+                return;
+            }
         }
 
-        _registrar("Parou em " + DescreverPrimeiroQuadro());
+        _registrar($"Parou ({motivo}) em {DescreverPrimeiroQuadro()}");
         InformarParada(motivo);
     }
 
@@ -274,12 +280,38 @@ public sealed class SessaoDap : IOuvinteAsp
                 return "step";
             case MotivoDaParada.Pausa:
                 return "pause";
+            case MotivoDaParada.Erro:
+                return "exception";
             default:
                 return "breakpoint";
         }
     }
 
     private IQuadroAsp? ObterPrimeiroQuadro() => _inspecao?.ListarQuadros().Select(par => par.Value).FirstOrDefault();
+
+    /// <summary>A descrição vem da página e pode ter dados dela: vai para a tela, nunca para o log.</summary>
+    private string DescreverErro(IParadaAsp parada)
+    {
+        IQuadroAsp? quadro = ObterPrimeiroQuadro();
+        string local = Textos.ErroDeExecucao(quadro?.Documento?.Nome, quadro?.Linha);
+        if (string.IsNullOrWhiteSpace(parada.DescricaoDoErro))
+        {
+            return local;
+        }
+
+        return local + ": " + parada.DescricaoDoErro;
+    }
+
+    private object MontarErro()
+    {
+        IParadaAsp parada = ObterInspecao().Parada;
+        if (parada.Motivo != MotivoDaParada.Erro)
+        {
+            throw new DepuracaoException(Textos.ParadaSemErro);
+        }
+
+        return new { exceptionId = "VBScript", description = DescreverErro(parada), breakMode = "unhandled" };
+    }
 
     private string DescreverPrimeiroQuadro()
     {
@@ -328,6 +360,12 @@ public sealed class SessaoDap : IOuvinteAsp
     {
         try
         {
+            // Depois de um erro não há como andar passo a passo: a página termina mostrando o erro.
+            if (parada.Motivo == MotivoDaParada.Erro)
+            {
+                acao = AcaoDeRetomada.SeguirComErro;
+            }
+
             parada.Retomar(acao);
             return true;
         }
@@ -622,6 +660,12 @@ public sealed class SessaoDap : IOuvinteAsp
     private void Avisar(string texto)
     {
         _registrar(texto);
+        MostrarNaSaida(texto);
+    }
+
+    /// <summary>Mostra ao usuário sem gravar no log.</summary>
+    private void MostrarNaSaida(string texto)
+    {
         EnviarEvento("output", new { category = "console", output = texto + Environment.NewLine });
     }
 

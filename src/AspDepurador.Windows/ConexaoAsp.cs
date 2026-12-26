@@ -139,7 +139,14 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
     /// <summary>Precisa retornar logo: a página só pode ser retomada depois, por outra thread.</summary>
     int IApplicationDebugger.onHandleBreakPoint(IRemoteDebugApplicationThread thread, int motivo, IntPtr erro)
     {
-        var parada = new ParadaAsp(_aplicacao, thread, motivo, _documentos);
+        // O ponteiro só vale durante esta chamada. O objeto .NET o mantém vivo para a leitura, feita depois.
+        object? detalhes = null;
+        if (erro != IntPtr.Zero)
+        {
+            detalhes = Marshal.GetObjectForIUnknown(erro);
+        }
+
+        var parada = new ParadaAsp(_aplicacao, thread, motivo, detalhes, _documentos);
         if (_descartada)
         {
             Interlocked.Increment(ref _retomadasPendentes);

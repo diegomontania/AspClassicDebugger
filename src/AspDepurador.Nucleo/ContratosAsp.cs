@@ -61,6 +61,10 @@ public enum MotivoDaParada
 public interface IParadaAsp
 {
     MotivoDaParada Motivo { get; }
+
+    /// <summary>Descrição do erro de script. Nula nas outras paradas ou quando o ASP não informa.</summary>
+    string? DescricaoDoErro { get; }
+
     IReadOnlyList<IQuadroAsp> ListarQuadros();
 
     /// <summary>Faz a página voltar a andar. Se lançar exceção, a página continua parada e pode ser retomada de novo.</summary>
