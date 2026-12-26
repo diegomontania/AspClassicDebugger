@@ -2,6 +2,7 @@
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <Extern href="stdidcmd.h" />
   <Extern href="vsshlids.h" />
+  <Include href="KnownImageIds.vsct" />
   <Commands package="pacote">
     <Menus>
       <Menu guid="comandos" id="MenuAsp" priority="0x0100" type="Menu">
@@ -23,12 +24,21 @@
       <Group guid="comandos" id="GrupoDoSite" priority="0x0200">
         <Parent guid="comandos" id="MenuAsp" />
       </Group>
+      <!-- Barra padrão, logo depois do botão "Start" do Visual Studio (0x0900). -->
+      <Group guid="comandos" id="GrupoNaBarra" priority="0x0A00">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_TOOL_STANDARD" />
+      </Group>
     </Groups>
     <Buttons>
       <Button guid="comandos" id="ComandoDepurar" priority="0x0100" type="Button">
         <Parent guid="comandos" id="GrupoPrincipal" />
+        <Icon guid="ImageCatalogGuid" id="Run" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>IconAndText</CommandFlag>
         <Strings>
-          <ButtonText>Depurar ASP clássico</ButtonText>
+          <ButtonText>ASP clássico</ButtonText>
+          <MenuText>Depurar ASP clássico</MenuText>
+          <ToolTipText>Depurar ASP clássico no IIS (F5 em arquivos .asp, .inc e .asa)</ToolTipText>
           <CanonicalName>Debug.AspClassicoDepurar</CanonicalName>
           <LocCanonicalName>Debug.AspClassicoDepurar</LocCanonicalName>
         </Strings>
@@ -59,6 +69,11 @@
       </Button>
     </Buttons>
   </Commands>
+  <CommandPlacements>
+    <CommandPlacement guid="comandos" id="ComandoDepurar" priority="0x0100">
+      <Parent guid="comandos" id="GrupoNaBarra" />
+    </CommandPlacement>
+  </CommandPlacements>
   <Symbols>
     <!-- Valores públicos de vsdebugguids.h e VsDbgCmd.h, que o compilador de menus não consegue ler. -->
     <GuidSymbol name="guidVSDebugGroup" value="{C9DD4A58-47FB-11D2-83E7-00C04F9902C1}">
@@ -70,6 +85,7 @@
       <IDSymbol name="GrupoNoMenuDebug" value="0x1010" />
       <IDSymbol name="GrupoPrincipal" value="0x1020" />
       <IDSymbol name="GrupoDoSite" value="0x1030" />
+      <IDSymbol name="GrupoNaBarra" value="0x1040" />
       <IDSymbol name="ComandoDepurar" value="0x0100" />
       <IDSymbol name="ComandoEscolherSite" value="0x0101" />
       <IDSymbol name="ComandoLiberar" value="0x0102" />

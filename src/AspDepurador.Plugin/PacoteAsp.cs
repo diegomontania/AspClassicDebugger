@@ -17,6 +17,8 @@ namespace AspDepurador.Plugin;
 /// <summary>Menu Debug > ASP clássico. A depuração em si fica no adaptador.</summary>
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [ProvideMenuResource("Menus.ctmenu", 1)]
+// O F5 só pode ser atendido com o pacote carregado. A carga é em segundo plano, depois que o Visual Studio abre.
+[ProvideAutoLoad(VSConstants.UICONTEXT.ShellInitialized_string, PackageAutoLoadFlags.BackgroundLoad)]
 [Guid("2F6B8D1E-3C57-4A9B-B0E4-7D5A1C8F2E63")]
 public sealed class PacoteAsp : AsyncPackage
 {
@@ -29,21 +31,57 @@ public sealed class PacoteAsp : AsyncPackage
     private static readonly Guid Motor = new Guid("5D0C9A37-61B4-4E0B-8E7C-9F3A2B7D4C81");
 
     private readonly EscolhasDeSite _escolhas = new EscolhasDeSite();
+    private AtalhoF5? _atalho;
+    private uint _registroDoAtalho;
+    private bool _iniciando;
 
     protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
         var menu = (OleMenuCommandService)(await GetServiceAsync(typeof(IMenuCommandService)))!;
-        Registrar(menu, ComandoDepurar, DepurarAsync);
+        OleMenuCommand depurar = Registrar(menu, ComandoDepurar, DepurarAsync);
+        await RegistrarAtalhoAsync(depurar);
         Registrar(menu, ComandoEscolherSite, () => EscolherSiteAsync(ObterPasta()));
         Registrar(menu, ComandoLiberar, LiberarAsync);
         Registrar(menu, ComandoDesligar, DesligarAsync);
     }
 
-    private void Registrar(OleMenuCommandService menu, int comando, Func<Task> acao)
+    protected override void Dispose(bool disposing)
     {
-        menu.AddCommand(new MenuCommand((_, _) => JoinableTaskFactory.RunAsync(() => ExecutarAsync(acao)).FileAndForget("aspclassico/comando"), new CommandID(Comandos, comando)));
+        ThreadHelper.ThrowIfNotOnUIThread();
+        if (disposing && _registroDoAtalho != 0 && GetService(typeof(SVsRegisterPriorityCommandTarget)) is IVsRegisterPriorityCommandTarget registro)
+        {
+            registro.UnregisterPriorityCommandTarget(_registroDoAtalho);
+            _registroDoAtalho = 0;
+        }
+
+        base.Dispose(disposing);
     }
+
+    private async Task RegistrarAtalhoAsync(OleMenuCommand depurar)
+    {
+        await JoinableTaskFactory.SwitchToMainThreadAsync();
+        var selecao = (IVsMonitorSelection)(await GetServiceAsync(typeof(SVsShellMonitorSelection)))!;
+        var depurador = (IVsDebugger)(await GetServiceAsync(typeof(SVsShellDebugger)))!;
+        var registro = (IVsRegisterPriorityCommandTarget)(await GetServiceAsync(typeof(SVsRegisterPriorityCommandTarget)))!;
+        var atalho = new AtalhoF5(selecao, depurador, () => Disparar(DepurarAsync));
+        ErrorHandler.ThrowOnFailure(registro.RegisterPriorityCommandTarget(0, atalho, out _registroDoAtalho));
+        _atalho = atalho;
+        depurar.BeforeQueryStatus += (_, _) =>
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            depurar.Enabled = _atalho.PodeIniciar;
+        };
+    }
+
+    private OleMenuCommand Registrar(OleMenuCommandService menu, int comando, Func<Task> acao)
+    {
+        var item = new OleMenuCommand((_, _) => Disparar(acao), new CommandID(Comandos, comando));
+        menu.AddCommand(item);
+        return item;
+    }
+
+    private void Disparar(Func<Task> acao) => JoinableTaskFactory.RunAsync(() => ExecutarAsync(acao)).FileAndForget("aspclassico/comando");
 
     private async Task ExecutarAsync(Func<Task> acao)
     {
@@ -61,15 +99,28 @@ public sealed class PacoteAsp : AsyncPackage
     private async Task DepurarAsync()
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync();
-        string pasta = ObterPasta();
-        SiteDoIis? site = await ObterSiteAsync(pasta);
-        if (site == null || !await GarantirDepuracaoLigadaAsync(site))
+        if (_iniciando)
         {
+            // F5 apertado de novo enquanto o IIS ainda responde.
             return;
         }
 
-        await JoinableTaskFactory.SwitchToMainThreadAsync();
-        await IniciarAsync(site.Nome);
+        _iniciando = true;
+        try
+        {
+            SiteDoIis? site = await ObterSiteAsync(ObterPasta());
+            if (site == null || !await GarantirDepuracaoLigadaAsync(site))
+            {
+                return;
+            }
+
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            await IniciarAsync(site.Nome);
+        }
+        finally
+        {
+            _iniciando = false;
+        }
     }
 
     /// <summary>Usa o site salvo para a pasta. Se não houver, ou se ele não existir mais, pergunta.</summary>
