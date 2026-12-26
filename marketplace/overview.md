@@ -4,7 +4,7 @@ Debug classic ASP (VBScript) pages running on your local IIS, inside Visual Stud
 
 *Versão em português logo abaixo.*
 
-![Debugging a classic ASP page: breakpoint, variables and stepping into an include file](images/debugging.gif)
+![Debugging a classic ASP page: breakpoint, variables and stepping into an include file](https://i.imgur.com/kTKZ22X.gif)
 
 ## Features
 
@@ -16,7 +16,7 @@ Debug classic ASP (VBScript) pages running on your local IIS, inside Visual Stud
 - Toolbar button to choose the IIS site, turn ASP debugging on or off and release a page that got stuck
 - Menus and messages in English, Spanish, French, Simplified Chinese and Brazilian Portuguese, following your Windows display language
 
-![ASP Classic toolbar button and its options](images/options.png)
+![ASP Classic toolbar button and its options](https://i.imgur.com/J3qysGk.png)
 
 ## Requirements
 
