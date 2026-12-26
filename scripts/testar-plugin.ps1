@@ -75,6 +75,8 @@ try {
     Invoke-Instalador "/quiet /rootSuffix:$sufixo `"$vsix`""
     [IO.File]::WriteAllText($escolhas, (@{ $site = 'ASPDEBUG_TESTE' } | ConvertTo-Json))
     & "$env:windir\System32\inetsrv\appcmd.exe" start apppool /apppool.name:ASPDEBUG_TESTE | Out-Null
+    # Sem processo no ar, a primeira visita só serviria para o adaptador conectar.
+    & curl.exe -s -m 95 http://127.0.0.1:8099/simples.asp | Out-Null
     $vs = Start-Process (Join-Path $ide 'devenv.exe') -ArgumentList "/rootsuffix $sufixo /nosplash `"$site\incluir.asp`"" -PassThru
     $fim = (Get-Date).AddSeconds(100); $dte = $null
     while (-not $dte -and (Get-Date) -lt $fim) { Start-Sleep 1; $dte = [Vs]::Achar($vs.Id) }
