@@ -174,7 +174,7 @@ internal sealed class QuadroDeBreakpoints
         bool temPedido = _pedidos.Any(par => par.Value.Count > 0 && string.Equals(Path.GetFileName(par.Key), nome, StringComparison.OrdinalIgnoreCase));
         if (temPedido)
         {
-            _avisar($"Não foi possível saber qual arquivo corresponde a \"{documento.Nome}\". Os breakpoints em arquivos com esse nome podem não parar nesta página.");
+            _avisar(Textos.ArquivoDesconhecido(documento.Nome));
         }
     }
 }

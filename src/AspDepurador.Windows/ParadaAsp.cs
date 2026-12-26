@@ -64,7 +64,7 @@ internal sealed class ParadaAsp : IParadaAsp
         if (resultado < 0)
         {
             FoiRetomada = false;
-            throw new DepuracaoException($"O ASP não retomou a página (0x{resultado:X8}).");
+            throw new DepuracaoException(Textos.RetomadaRecusada($"0x{resultado:X8}"));
         }
     }
 
@@ -150,13 +150,13 @@ internal sealed class QuadroAsp : IQuadroAsp
             || contexto.ParseLanguageText(expressao, BaseDecimal, string.Empty, EhExpressao, out IDebugExpression? avaliacao) < 0
             || avaliacao == null)
         {
-            throw new DepuracaoException("Não foi possível interpretar a expressão.");
+            throw new DepuracaoException(Textos.ExpressaoInvalida);
         }
 
         int inicio = avaliacao.Start(IntPtr.Zero);
         if (inicio < 0)
         {
-            throw new DepuracaoException($"Não foi possível avaliar a expressão (0x{inicio:X8}).");
+            throw new DepuracaoException(Textos.ExpressaoFalhou($"0x{inicio:X8}"));
         }
 
         var relogio = Stopwatch.StartNew();
@@ -165,7 +165,7 @@ internal sealed class QuadroAsp : IQuadroAsp
             if (relogio.Elapsed > limite)
             {
                 avaliacao.Abort();
-                throw new DepuracaoException("A expressão demorou demais e foi cancelada.");
+                throw new DepuracaoException(Textos.ExpressaoDemorou);
             }
 
             Thread.Sleep(10);
@@ -173,7 +173,7 @@ internal sealed class QuadroAsp : IQuadroAsp
 
         if (avaliacao.GetResultAsDebugProperty(out int _, out IDebugProperty? valor) < 0 || valor == null)
         {
-            throw new DepuracaoException("A expressão não devolveu um valor.");
+            throw new DepuracaoException(Textos.ExpressaoSemValor);
         }
 
         return VariavelAsp.Criar(valor);

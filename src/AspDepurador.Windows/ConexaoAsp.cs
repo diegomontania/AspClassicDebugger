@@ -44,7 +44,7 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
         {
             if (!SessaoOrfa.Existe(aplicacao))
             {
-                throw new DepuracaoException("Outro depurador já está conectado a este site. Encerre a depuração nele. Se não houver nenhum, use \"Liberar página ASP presa\".");
+                throw new DepuracaoException(Textos.OutroDepurador);
             }
 
             registrar("Havia uma página presa por uma sessão que caiu. Liberando.");
@@ -52,7 +52,7 @@ public sealed class ConexaoAsp : IConexaoAsp, IApplicationDebugger
             int resultado = aplicacao.ConnectDebugger(conexao);
             if (resultado < 0)
             {
-                throw new DepuracaoException($"O ASP recusou a conexão (0x{resultado:X8}). Recicle o pool do site e tente de novo.");
+                throw new DepuracaoException(Textos.ConexaoRecusada($"0x{resultado:X8}"));
             }
         }
 

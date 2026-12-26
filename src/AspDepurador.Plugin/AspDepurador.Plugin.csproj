@@ -18,6 +18,9 @@
     <Reference Include="System.Design" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\AspDepurador.Nucleo\Idioma.cs" Link="Idioma.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <VSCTCompile Include="Comandos.vsct">
       <ResourceName>Menus.ctmenu</ResourceName>
     </VSCTCompile>

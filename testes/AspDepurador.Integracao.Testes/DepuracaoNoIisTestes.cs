@@ -23,6 +23,9 @@ public sealed class DepuracaoNoIisTestes : IDisposable
     private const string Endereco = "http://127.0.0.1:8099/";
     private const string Pasta = @"C:\ProgramData\AspClassicDebugger\site\";
 
+    /// <summary>O adaptador herda o idioma, e estes testes conferem os textos em português.</summary>
+    static DepuracaoNoIisTestes() => Environment.SetEnvironmentVariable("ASPCLASSICDEBUGGER_LANG", "pt");
+
     private readonly string _pagina = "visita" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".asp";
     private Process? _adaptador;
     private VisualStudioFalso? _vs;

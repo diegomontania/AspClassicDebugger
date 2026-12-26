@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using AspDepurador.Nucleo;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
@@ -22,11 +23,12 @@ namespace AspDepurador.Plugin;
 [Guid("2F6B8D1E-3C57-4A9B-B0E4-7D5A1C8F2E63")]
 public sealed class PacoteAsp : AsyncPackage
 {
-    private const string Titulo = "ASP clássico";
+    private const string Titulo = "ASP Classic";
     private const int ComandoDepurar = 0x0100;
     private const int ComandoEscolherSite = 0x0101;
     private const int ComandoLiberar = 0x0102;
     private const int ComandoDesligar = 0x0103;
+    private const int ComandoDepurarNoMenu = 0x0104;
     private static readonly Guid Comandos = new Guid("8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27");
     private static readonly Guid Motor = new Guid("5D0C9A37-61B4-4E0B-8E7C-9F3A2B7D4C81");
 
@@ -40,10 +42,11 @@ public sealed class PacoteAsp : AsyncPackage
         await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
         var menu = (OleMenuCommandService)(await GetServiceAsync(typeof(IMenuCommandService)))!;
         OleMenuCommand depurar = Registrar(menu, ComandoDepurar, DepurarAsync);
-        await RegistrarAtalhoAsync(depurar);
-        Registrar(menu, ComandoEscolherSite, () => EscolherSiteAsync(ObterPasta()));
-        Registrar(menu, ComandoLiberar, LiberarAsync);
-        Registrar(menu, ComandoDesligar, DesligarAsync);
+        OleMenuCommand depurarNoMenu = Registrar(menu, ComandoDepurarNoMenu, DepurarAsync, TextosDoMenu.Depurar);
+        await RegistrarAtalhoAsync(depurar, depurarNoMenu);
+        Registrar(menu, ComandoEscolherSite, () => EscolherSiteAsync(ObterPasta()), TextosDoMenu.EscolherSite);
+        Registrar(menu, ComandoLiberar, LiberarAsync, TextosDoMenu.LiberarPagina);
+        Registrar(menu, ComandoDesligar, DesligarAsync, TextosDoMenu.DesligarDepuracao);
     }
 
     protected override void Dispose(bool disposing)
@@ -58,7 +61,7 @@ public sealed class PacoteAsp : AsyncPackage
         base.Dispose(disposing);
     }
 
-    private async Task RegistrarAtalhoAsync(OleMenuCommand depurar)
+    private async Task RegistrarAtalhoAsync(params OleMenuCommand[] comandosDeInicio)
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync();
         var selecao = (IVsMonitorSelection)(await GetServiceAsync(typeof(SVsShellMonitorSelection)))!;
@@ -67,16 +70,25 @@ public sealed class PacoteAsp : AsyncPackage
         var atalho = new AtalhoF5(selecao, depurador, () => Disparar(DepurarAsync));
         ErrorHandler.ThrowOnFailure(registro.RegisterPriorityCommandTarget(0, atalho, out _registroDoAtalho));
         _atalho = atalho;
-        depurar.BeforeQueryStatus += (_, _) =>
+        foreach (OleMenuCommand comando in comandosDeInicio)
         {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            depurar.Enabled = _atalho.PodeIniciar;
-        };
+            comando.BeforeQueryStatus += (_, _) =>
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                comando.Enabled = _atalho.PodeIniciar;
+            };
+        }
     }
 
-    private OleMenuCommand Registrar(OleMenuCommandService menu, int comando, Func<Task> acao)
+    /// <summary>O texto troca o do Comandos.vsct, que segue o idioma do Visual Studio e não o do Windows.</summary>
+    private OleMenuCommand Registrar(OleMenuCommandService menu, int comando, Func<Task> acao, string? texto = null)
     {
         var item = new OleMenuCommand((_, _) => Disparar(acao), new CommandID(Comandos, comando));
+        if (texto != null)
+        {
+            item.Text = texto;
+        }
+
         menu.AddCommand(item);
         return item;
     }
@@ -162,7 +174,7 @@ public sealed class PacoteAsp : AsyncPackage
         }
 
         await JoinableTaskFactory.SwitchToMainThreadAsync();
-        string pergunta = $"A depuração ASP está desligada no site \"{site.Nome}\". Ligar agora?\n\nO IIS reinicia a aplicação do site, e as sessões abertas nele se perdem. A opção continua ligada até você desligá-la neste menu. Enquanto isso, um erro de script sem o depurador conectado pode abrir a janela do Just-In-Time Debugger e deixar a página esperando.";
+        string pergunta = TextosDoPlugin.LigarDepuracao(site.Nome);
         if (!Perguntar(pergunta))
         {
             return false;
@@ -179,7 +191,7 @@ public sealed class PacoteAsp : AsyncPackage
         var alvo = new VsDebugTargetInfo4
         {
             dlo = (uint)DEBUG_LAUNCH_OPERATION.DLO_CreateProcess,
-            bstrExe = "ASP clássico: " + site,
+            bstrExe = Titulo + ": " + site,
             bstrOptions = JsonConvert.SerializeObject(new { type = "asp-classico", request = "launch", site }),
             guidLaunchDebugEngine = Motor,
             LaunchFlags = (uint)__VSDBGLAUNCHFLAGS.DBGLAUNCH_StopDebuggingOnEnd,
@@ -198,10 +210,10 @@ public sealed class PacoteAsp : AsyncPackage
 
         int liberadas = await Adaptador.LiberarPaginasAsync(site.Nome);
         await JoinableTaskFactory.SwitchToMainThreadAsync();
-        string mensagem = $"Nenhuma página presa no site \"{site.Nome}\".";
+        string mensagem = TextosDoPlugin.NenhumaPresa(site.Nome);
         if (liberadas > 0)
         {
-            mensagem = $"Páginas liberadas no site \"{site.Nome}\": {liberadas}. Elas seguiram até o fim.";
+            mensagem = TextosDoPlugin.Liberadas(site.Nome, liberadas);
         }
 
         Mostrar(mensagem, OLEMSGICON.OLEMSGICON_INFO);
@@ -212,7 +224,7 @@ public sealed class PacoteAsp : AsyncPackage
         await JoinableTaskFactory.SwitchToMainThreadAsync();
         SiteDoIis? site = await ObterSiteAsync(ObterPasta());
         await JoinableTaskFactory.SwitchToMainThreadAsync();
-        if (site == null || !Perguntar($"Desligar a depuração ASP no site \"{site.Nome}\"?\n\nO IIS reinicia a aplicação do site, e as sessões abertas nele se perdem."))
+        if (site == null || !Perguntar(TextosDoPlugin.ConfirmarDesligar(site.Nome)))
         {
             return;
         }
@@ -234,7 +246,7 @@ public sealed class PacoteAsp : AsyncPackage
         string? documento = (GetService(typeof(EnvDTE.DTE)) as EnvDTE.DTE)?.ActiveDocument?.FullName;
         if (string.IsNullOrEmpty(documento))
         {
-            throw new AdaptadorException("Abra a pasta do site ou um arquivo dele antes de depurar.");
+            throw new AdaptadorException(TextosDoPlugin.AbraUmaPasta);
         }
 
         return Path.GetDirectoryName(documento)!;

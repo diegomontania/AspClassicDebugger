@@ -22,8 +22,8 @@ internal sealed class EscopoDeVariaveis
 /// <summary>Pilha e variáveis de uma única parada. É descartada quando a página volta a andar.</summary>
 internal sealed class InspecaoDaParada
 {
-    private const string EscopoLocais = "Locais";
-    private const string EscopoGlobais = "Globais";
+    /// <summary>Precisa ser igual ao LocalsScopeName do Motor.pkgdef. O Visual Studio mostra o conteúdo, e não este nome.</summary>
+    private const string EscopoLocais = "Locals";
 
     /// <summary>Só o código da página tem este membro: serve para distingui-lo de uma função.</summary>
     private const string MarcaDoCodigoDaPagina = "ScriptingNamespace";
@@ -68,7 +68,7 @@ internal sealed class InspecaoDaParada
         int daPagina = AcharCodigoDaPagina(indice);
         if (daPagina > indice)
         {
-            escopos.Add(new EscopoDeVariaveis(EscopoGlobais, CriarReferencia(() => ListarSemObjetosDoAsp(daPagina)), true));
+            escopos.Add(new EscopoDeVariaveis(Textos.Globais, CriarReferencia(() => ListarSemObjetosDoAsp(daPagina)), true));
         }
 
         return escopos;
@@ -122,7 +122,7 @@ internal sealed class InspecaoDaParada
         int indice = id - _primeiroId;
         if (indice < 0 || indice >= _quadros.Count)
         {
-            throw new DepuracaoException("Esta parada já terminou.");
+            throw new DepuracaoException(Textos.ParadaTerminou);
         }
 
         return indice;

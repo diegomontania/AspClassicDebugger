@@ -8,8 +8,8 @@
       <Menu guid="comandos" id="MenuAsp" priority="0x0100" type="Menu">
         <Parent guid="comandos" id="GrupoNoMenuDebug" />
         <Strings>
-          <ButtonText>ASP clássico</ButtonText>
-          <CanonicalName>AspClassico</CanonicalName>
+          <ButtonText>ASP Classic</ButtonText>
+          <CanonicalName>AspClassicMenu</CanonicalName>
         </Strings>
       </Menu>
       <!-- Botão com seta na barra padrão. O clique executa o ComandoDepurar, fixado por FixMenuController. -->
@@ -18,8 +18,8 @@
         <CommandFlag>IconAndText</CommandFlag>
         <CommandFlag>TextIsAnchorCommand</CommandFlag>
         <Strings>
-          <ButtonText>ASP clássico</ButtonText>
-          <CanonicalName>AspClassicoBarra</CanonicalName>
+          <ButtonText>ASP Classic</ButtonText>
+          <CanonicalName>AspClassicToolbar</CanonicalName>
         </Strings>
       </Menu>
     </Menus>
@@ -31,6 +31,9 @@
       <Group guid="comandos" id="GrupoPrincipal" priority="0x0100">
         <Parent guid="comandos" id="MenuAsp" />
       </Group>
+      <Group guid="comandos" id="GrupoDaSeta" priority="0x0100">
+        <Parent guid="comandos" id="MenuDaBarra" />
+      </Group>
       <Group guid="comandos" id="GrupoDoSite" priority="0x0200">
         <Parent guid="comandos" id="MenuAsp" />
       </Group>
@@ -41,49 +44,60 @@
     </Groups>
     <Buttons>
       <Button guid="comandos" id="ComandoDepurar" priority="0x0100" type="Button">
-        <Parent guid="comandos" id="GrupoPrincipal" />
+        <Parent guid="comandos" id="GrupoDaSeta" />
         <Icon guid="ImageCatalogGuid" id="Run" />
         <CommandFlag>IconIsMoniker</CommandFlag>
         <CommandFlag>IconAndText</CommandFlag>
         <CommandFlag>FixMenuController</CommandFlag>
         <Strings>
-          <ButtonText>ASP clássico</ButtonText>
-          <MenuText>Depurar ASP clássico</MenuText>
-          <ToolTipText>Depurar ASP clássico no IIS (F5 em arquivos .asp, .inc e .asa)</ToolTipText>
-          <CanonicalName>AspClassicoDepurar</CanonicalName>
-          <LocCanonicalName>AspClassicoDepurar</LocCanonicalName>
+          <ButtonText>ASP Classic</ButtonText>
+          <ToolTipText>Debug ASP Classic on local IIS (F5 in .asp, .inc and .asa files)</ToolTipText>
+          <CanonicalName>AspClassicStart</CanonicalName>
+          <LocCanonicalName>AspClassicStart</LocCanonicalName>
+        </Strings>
+      </Button>
+      <!-- Igual ao anterior, com texto traduzido. Se fosse o mesmo comando, o texto da barra também mudaria. -->
+      <Button guid="comandos" id="ComandoDepurarNoMenu" priority="0x0100" type="Button">
+        <Parent guid="comandos" id="GrupoPrincipal" />
+        <Icon guid="ImageCatalogGuid" id="Run" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>Debug ASP Classic</ButtonText>
+          <CanonicalName>AspClassicStartFromMenu</CanonicalName>
+          <LocCanonicalName>AspClassicStartFromMenu</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoEscolherSite" priority="0x0100" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
-          <ButtonText>Escolher site do IIS...</ButtonText>
-          <CanonicalName>AspClassicoEscolherSite</CanonicalName>
-          <LocCanonicalName>AspClassicoEscolherSite</LocCanonicalName>
+          <ButtonText>Choose IIS Site...</ButtonText>
+          <CanonicalName>AspClassicChooseSite</CanonicalName>
+          <LocCanonicalName>AspClassicChooseSite</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoLiberar" priority="0x0200" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
-          <ButtonText>Liberar página ASP presa</ButtonText>
-          <CanonicalName>AspClassicoLiberarPagina</CanonicalName>
-          <LocCanonicalName>AspClassicoLiberarPagina</LocCanonicalName>
+          <ButtonText>Release Stuck ASP Page</ButtonText>
+          <CanonicalName>AspClassicReleasePage</CanonicalName>
+          <LocCanonicalName>AspClassicReleasePage</LocCanonicalName>
         </Strings>
       </Button>
       <Button guid="comandos" id="ComandoDesligar" priority="0x0300" type="Button">
         <Parent guid="comandos" id="GrupoDoSite" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
-          <ButtonText>Desligar depuração ASP no site</ButtonText>
-          <CanonicalName>AspClassicoDesligarNoSite</CanonicalName>
-          <LocCanonicalName>AspClassicoDesligarNoSite</LocCanonicalName>
+          <ButtonText>Turn Off ASP Debugging on Site</ButtonText>
+          <CanonicalName>AspClassicTurnOff</CanonicalName>
+          <LocCanonicalName>AspClassicTurnOff</LocCanonicalName>
         </Strings>
       </Button>
     </Buttons>
   </Commands>
   <CommandPlacements>
-    <CommandPlacement guid="comandos" id="GrupoPrincipal" priority="0x0100">
-      <Parent guid="comandos" id="MenuDaBarra" />
-    </CommandPlacement>
     <CommandPlacement guid="comandos" id="GrupoDoSite" priority="0x0200">
       <Parent guid="comandos" id="MenuDaBarra" />
     </CommandPlacement>
@@ -100,6 +114,8 @@
       <IDSymbol name="GrupoNoMenuDebug" value="0x1010" />
       <IDSymbol name="GrupoPrincipal" value="0x1020" />
       <IDSymbol name="GrupoDoSite" value="0x1030" />
+      <IDSymbol name="GrupoDaSeta" value="0x1060" />
+      <IDSymbol name="ComandoDepurarNoMenu" value="0x0104" />
       <IDSymbol name="GrupoNaBarra" value="0x1040" />
       <IDSymbol name="ComandoDepurar" value="0x0100" />
       <IDSymbol name="ComandoEscolherSite" value="0x0101" />

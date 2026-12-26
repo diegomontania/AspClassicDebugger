@@ -34,7 +34,7 @@ internal sealed class VariavelAsp : IVariavelAsp
     {
         if (propriedade.GetPropertyInfo(Campos, BaseDecimal, out InfoDePropriedade info) < 0)
         {
-            throw new DepuracaoException("O ASP não informou o valor.");
+            throw new DepuracaoException(Textos.ValorNaoInformado);
         }
 
         return new VariavelAsp(info);

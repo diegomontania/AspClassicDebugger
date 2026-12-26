@@ -43,7 +43,7 @@ internal static class Programa
         catch (Exception erro)
         {
             log.Registrar(erro.ToString());
-            Console.Error.WriteLine($"Falha inesperada: {erro.GetType().Name} 0x{erro.HResult:X8}");
+            Console.Error.WriteLine(Textos.FalhaInesperada($"{erro.GetType().Name} 0x{erro.HResult:X8}"));
             return 2;
         }
     }
@@ -73,7 +73,7 @@ internal static class Programa
             case "--liberar" when argumentos.Length == 2:
                 return fabrica.LiberarPaginas(argumentos[1]).ToString();
             default:
-                throw new DepuracaoException("Argumentos inválidos.");
+                throw new DepuracaoException(Textos.ArgumentosInvalidos);
         }
     }
 }

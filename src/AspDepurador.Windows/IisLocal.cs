@@ -28,6 +28,7 @@ public sealed class SiteDoIis
 public sealed class IisLocal
 {
     private const string SecaoAsp = "/section:system.webServer/asp";
+    private const string SaidaEmXml = "/xml";
     private const int LimiteEmMs = 10000;
     private static readonly string AppCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"inetsrv\appcmd.exe");
 
@@ -43,7 +44,7 @@ public sealed class IisLocal
             }
         }
 
-        throw new DepuracaoException($"O site \"{nome}\" não existe no IIS desta máquina.");
+        throw new DepuracaoException(Textos.SiteNaoExiste(nome));
     }
 
     public IReadOnlyList<PastaVirtual> ListarPastas(string site)
@@ -126,7 +127,7 @@ public sealed class IisLocal
 
     private static IReadOnlyList<XElement> Consultar(params string[] argumentos)
     {
-        string xml = Executar(argumentos.Concat(new[] { "/xml" }).ToArray());
+        string xml = Executar(argumentos.Concat(new[] { SaidaEmXml }).ToArray());
         if (string.IsNullOrWhiteSpace(xml))
         {
             return Array.Empty<XElement>();
@@ -139,7 +140,7 @@ public sealed class IisLocal
     {
         if (!File.Exists(AppCmd))
         {
-            throw new DepuracaoException("O IIS não está instalado nesta máquina.");
+            throw new DepuracaoException(Textos.IisNaoInstalado);
         }
 
         var inicio = new ProcessStartInfo(AppCmd, string.Join(" ", argumentos.Select(Citar)))
@@ -154,15 +155,16 @@ public sealed class IisLocal
         if (!leitura.Wait(LimiteEmMs) || !processo.WaitForExit(LimiteEmMs))
         {
             processo.Kill();
-            throw new DepuracaoException("O IIS demorou demais para responder.");
+            throw new DepuracaoException(Textos.IisDemorou);
         }
 
         string saida = leitura.Result;
 
-        // "list" sem resultado também devolve 1: só interessa quando há mensagem de erro.
-        if (processo.ExitCode != 0 && saida.IndexOf("ERROR", StringComparison.OrdinalIgnoreCase) >= 0)
+        // "list" sem resultado também devolve 1, mas sem este elemento. Fora do XML, a palavra muda com o idioma do Windows.
+        bool ehConsulta = argumentos.Contains(SaidaEmXml);
+        if (processo.ExitCode != 0 && (!ehConsulta || saida.Contains("<ERROR ")))
         {
-            throw new DepuracaoException("O IIS recusou o comando: " + saida.Trim());
+            throw new DepuracaoException(Textos.IisRecusou(saida.Trim()));
         }
 
         return saida;
@@ -172,7 +174,7 @@ public sealed class IisLocal
     {
         if (argumento.Contains("\""))
         {
-            throw new DepuracaoException("Nome inválido: " + argumento);
+            throw new DepuracaoException(Textos.NomeInvalido(argumento));
         }
 
         return "\"" + argumento + "\"";

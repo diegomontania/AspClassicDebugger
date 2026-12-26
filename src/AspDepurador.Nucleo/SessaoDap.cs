@@ -106,7 +106,7 @@ public sealed class SessaoDap : IOuvinteAsp
         {
             // Um pedido que falha não pode encerrar a sessão com a página parada.
             _registrar($"Falha em {comando}: {erro.GetType().Name} 0x{erro.HResult:X8}");
-            ResponderErro(pedido, $"Falha ao atender o pedido ({erro.GetType().Name} 0x{erro.HResult:X8}).");
+            ResponderErro(pedido, Textos.FalhaNoPedido($"{erro.GetType().Name} 0x{erro.HResult:X8}"));
         }
 
         return comando != "disconnect";
@@ -133,7 +133,7 @@ public sealed class SessaoDap : IOuvinteAsp
                 IniciarVigia();
                 break;
             case "threads":
-                Responder(pedido, new { threads = new[] { new { id = IdDaThread, name = "Página ASP" } } });
+                Responder(pedido, new { threads = new[] { new { id = IdDaThread, name = Textos.PaginaAsp } } });
                 break;
             case "stackTrace":
                 Responder(pedido, MontarPilha(argumentos));
@@ -175,14 +175,14 @@ public sealed class SessaoDap : IOuvinteAsp
                 Responder(pedido);
                 break;
             default:
-                ResponderErro(pedido, "Pedido não suportado: " + comando);
+                ResponderErro(pedido, Textos.PedidoNaoSuportado(comando));
                 break;
         }
     }
 
     private void Preparar(JObject argumentos)
     {
-        string site = (string?)argumentos["site"] ?? throw new DepuracaoException("Nenhum site do IIS foi escolhido.");
+        string site = (string?)argumentos["site"] ?? throw new DepuracaoException(Textos.NenhumSite);
         _alvo = _fabrica.Preparar(site);
         _breakpoints = new QuadroDeBreakpoints(new ResolvedorDeCaminhos(_alvo.Pastas), InformarMudanca, Avisar);
         _registrar("Site: " + site);
@@ -194,10 +194,10 @@ public sealed class SessaoDap : IOuvinteAsp
     {
         if (_breakpoints == null)
         {
-            throw new DepuracaoException("A depuração ainda não começou.");
+            throw new DepuracaoException(Textos.NaoComecou);
         }
 
-        string arquivo = (string?)argumentos["source"]?["path"] ?? throw new DepuracaoException("Breakpoint sem arquivo.");
+        string arquivo = (string?)argumentos["source"]?["path"] ?? throw new DepuracaoException(Textos.BreakpointSemArquivo);
         IEnumerable<int> linhas = (argumentos["breakpoints"] ?? new JArray()).Select(item => (int)item["line"]!);
         IReadOnlyList<BreakpointPedido> pedidos = _breakpoints.Definir(arquivo, linhas);
         _registrar($"Breakpoints em {arquivo}: {string.Join(", ", pedidos.Select(pedido => pedido.Linha))}");
@@ -213,7 +213,7 @@ public sealed class SessaoDap : IOuvinteAsp
             return new { id = pedido.Id, verified = true, line = pedido.Linha };
         }
 
-        return new { id = pedido.Id, verified = false, line = pedido.Linha, message = "Ainda não ativo: a página não foi aberta nesta sessão ou a linha não tem código." };
+        return new { id = pedido.Id, verified = false, line = pedido.Linha, message = Textos.BreakpointPendente };
     }
 
     // ---- parada
@@ -254,7 +254,8 @@ public sealed class SessaoDap : IOuvinteAsp
 
         if (parada.Motivo == MotivoDaParada.Erro)
         {
-            Avisar("Erro de execução em " + DescreverPrimeiroQuadro());
+            IQuadroAsp? quadro = ObterPrimeiroQuadro();
+            Avisar(Textos.ErroDeExecucao(quadro?.Documento?.Nome, quadro?.Linha));
             Retomar(AcaoDeRetomada.SeguirComErro);
             return;
         }
@@ -278,9 +279,11 @@ public sealed class SessaoDap : IOuvinteAsp
         }
     }
 
+    private IQuadroAsp? ObterPrimeiroQuadro() => _inspecao?.ListarQuadros().Select(par => par.Value).FirstOrDefault();
+
     private string DescreverPrimeiroQuadro()
     {
-        IQuadroAsp? quadro = _inspecao?.ListarQuadros().Select(par => par.Value).FirstOrDefault();
+        IQuadroAsp? quadro = ObterPrimeiroQuadro();
         return $"{quadro?.Documento?.Nome}, linha {quadro?.Linha}";
     }
 
@@ -317,7 +320,7 @@ public sealed class SessaoDap : IOuvinteAsp
             _inspecao = inspecao;
         }
 
-        Avisar("O ASP não retomou a página. Tente de novo ou encerre a depuração.");
+        Avisar(Textos.NaoRetomou);
         InformarParada(TraduzirMotivo(inspecao.Parada.Motivo));
     }
 
@@ -337,7 +340,7 @@ public sealed class SessaoDap : IOuvinteAsp
 
     private void Pausar()
     {
-        IConexaoAsp conexao = _conexao ?? throw new DepuracaoException("Nenhuma página do site está aberta.");
+        IConexaoAsp conexao = _conexao ?? throw new DepuracaoException(Textos.NenhumaPaginaAberta);
         if (!_pausaPedida)
         {
             _pausaPedida = true;
@@ -349,7 +352,7 @@ public sealed class SessaoDap : IOuvinteAsp
     {
         lock (_trava)
         {
-            return _inspecao ?? throw new DepuracaoException("Nenhuma página está parada.");
+            return _inspecao ?? throw new DepuracaoException(Textos.NenhumaPaginaParada);
         }
     }
 
@@ -436,7 +439,7 @@ public sealed class SessaoDap : IOuvinteAsp
 
         if (resultado == null)
         {
-            ResponderErro(pedido, "Não é uma variável.");
+            ResponderErro(pedido, Textos.NaoEhVariavel);
             return;
         }
 
@@ -449,7 +452,7 @@ public sealed class SessaoDap : IOuvinteAsp
         Responder(pedido, new { result = resultado.Valor, type = resultado.Tipo, variablesReference = inspecao.ObterReferenciaDosMembros(resultado) });
     }
 
-    private static int ObterIdDoQuadro(JObject argumentos) => (int?)argumentos["frameId"] ?? throw new DepuracaoException("Pedido sem quadro da pilha.");
+    private static int ObterIdDoQuadro(JObject argumentos) => (int?)argumentos["frameId"] ?? throw new DepuracaoException(Textos.PedidoSemQuadro);
 
     // ---- conexão
 
@@ -476,12 +479,12 @@ public sealed class SessaoDap : IOuvinteAsp
                     if (conexao != null)
                     {
                         avisouEspera = false;
-                        Avisar("Conectado ao site. Abra a página no navegador.");
+                        Avisar(Textos.Conectado);
                     }
                     else if (!avisouEspera)
                     {
                         avisouEspera = true;
-                        Avisar("O site ainda não está no ar. Abra qualquer página dele para começar.");
+                        Avisar(Textos.AguardandoSite);
                     }
                 }
                 else if (!conexao.EstaAtiva && !_encerrar.IsSet)
@@ -493,7 +496,7 @@ public sealed class SessaoDap : IOuvinteAsp
         }
         catch (Exception erro)
         {
-            string mensagem = $"A depuração foi encerrada por uma falha ({erro.GetType().Name} 0x{erro.HResult:X8}).";
+            string mensagem = Textos.FalhaEncerrou($"{erro.GetType().Name} 0x{erro.HResult:X8}");
             if (erro is DepuracaoException)
             {
                 mensagem = erro.Message;
@@ -506,7 +509,7 @@ public sealed class SessaoDap : IOuvinteAsp
 
     private void PerderConexao()
     {
-        Avisar("O site saiu do ar (pool reciclado?). Os breakpoints voltam a valer quando ele retornar.");
+        Avisar(Textos.SiteSaiuDoAr);
         bool haviaParada;
         lock (_trava)
         {

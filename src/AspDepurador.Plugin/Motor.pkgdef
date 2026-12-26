@@ -1,8 +1,8 @@
 ﻿; Registra o adaptador no Debug Adapter Host do Visual Studio. O CLSID abaixo é o do próprio host.
 [$RootKey$\AD7Metrics\Engine\{5D0C9A37-61B4-4E0B-8E7C-9F3A2B7D4C81}]
 "CLSID"="{DAB324E9-7B35-454C-ACA8-F6BB0D5C8673}"
-"Name"="ASP clássico"
-@="ASP clássico"
+"Name"="ASP Classic"
+@="ASP Classic"
 "Adapter"="$PackageFolder$\adaptador\AspDepurador.Adaptador.exe"
 "AlwaysLoadLocal"=dword:00000001
 "Attach"=dword:00000000
@@ -11,4 +11,4 @@
 "Exceptions"=dword:00000000
 "ExceptionConditions"=dword:00000000
 "AutoSelectPriority"=dword:00000004
-"LocalsScopeName"="Locais"
+"LocalsScopeName"="Locals"

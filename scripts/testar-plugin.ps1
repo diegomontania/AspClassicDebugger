@@ -1,41 +1,20 @@
 ﻿# Depura o site de teste pelo F5, no VS 2026 desta máquina, com o plugin instalado. Exige administrador.
 # -Instalar: antes, instala o .vsix gerado para todos os usuários. Exige o VS fechado.
+# -Idiomas en,pt,es,fr,zh: no fim, abre o VS em cada idioma e confere o menu e a janela de sites.
 # Desfazer: "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe" /admin /uninstall:AspClassicDebugger.7b1f3c52-0d0e-4b39-9a53-2f8f4c1a6d10
-param([switch]$Instalar, [ValidateSet('Debug', 'Release')][string]$Configuracao = 'Debug')
+param([switch]$Instalar, [ValidateSet('Debug', 'Release')][string]$Configuracao = 'Debug', [string[]]$Idiomas = @())
 $ErrorActionPreference = 'Stop'
+$titulos = @{ en = 'Choose IIS Site'; pt = 'Escolher site do IIS'; es = 'Elegir sitio de IIS'; fr = 'Choisir le site IIS'; zh = '选择 IIS 站点' }
+$env:ASPCLASSICDEBUGGER_LANG = 'pt'
 $raiz = Split-Path $PSScriptRoot
 $saida = Join-Path $raiz 'src\AspDepurador.Plugin\bin\teste-vs'
-$ide = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE'
 $site = 'C:\ProgramData\AspClassicDebugger\site'
 New-Item -ItemType Directory -Force $saida | Out-Null
 Start-Transcript (Join-Path $saida 'resultado.txt') | Out-Null
 if ($Instalar -and (Get-Process devenv -ErrorAction SilentlyContinue)) { 'ERRO: feche o Visual Studio antes'; Stop-Transcript | Out-Null; return }
 
-Add-Type -ReferencedAssemblies System.Drawing @'
-using System; using System.Drawing; using System.Runtime.InteropServices; using System.Runtime.InteropServices.ComTypes;
-public static class Vs {
-    [StructLayout(LayoutKind.Sequential)] struct R { public int a, b, c, d; }
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
-    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
-    [DllImport("ole32.dll")] static extern int GetRunningObjectTable(int r, out IRunningObjectTable t);
-    [DllImport("ole32.dll")] static extern int CreateBindCtx(int r, out IBindCtx c);
-    public static void Salvar(IntPtr h, string arquivo) { R r; GetWindowRect(h, out r); if (r.c <= r.a) return; using (var b = new Bitmap(r.c - r.a, r.d - r.b)) { using (var g = Graphics.FromImage(b)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); } b.Save(arquivo); } }
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string classe, string titulo);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr a, IntPtr b);
-    public static IntPtr Janela(string titulo) { return FindWindow(null, titulo); }
-    public static void Fechar(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
-    public static object Achar(int pid) {
-        IRunningObjectTable t; IBindCtx c; GetRunningObjectTable(0, out t); CreateBindCtx(0, out c);
-        IEnumMoniker e; t.EnumRunning(out e); var m = new IMoniker[1];
-        while (e.Next(1, m, IntPtr.Zero) == 0) { string n; m[0].GetDisplayName(c, null, out n); if (n.StartsWith("!VisualStudio.DTE.") && n.EndsWith(":" + pid)) { object o; t.GetObject(m[0], out o); return o; } }
-        return null;
-    }
-}
-'@
-function Invoke-Vs([scriptblock]$acao, [int]$limite = 20) {
-    $fim = (Get-Date).AddSeconds($limite)
-    while ($true) { try { return & $acao } catch { if ((Get-Date) -gt $fim) { throw }; Start-Sleep -Milliseconds 250 } }
-}
+. (Join-Path $PSScriptRoot 'comum-vs.ps1')
+
 function Save-Imagem([string]$nome) { $vs.Refresh(); [Vs]::Salvar($vs.MainWindowHandle, (Join-Path $saida "$nome.png")) }
 function Wait-Parada([string]$rotulo) {
     $fim = (Get-Date).AddSeconds(12)
@@ -52,7 +31,6 @@ $escolhas = Join-Path $env:LOCALAPPDATA 'AspClassicDebugger\sites.json'
 $original = $null
 if (Test-Path $escolhas) { $original = [IO.File]::ReadAllText($escolhas) }
 $vs = $null; $visita = $null; $siteEstavaParado = $false
-$appcmd = "$env:windir\System32\inetsrv\appcmd.exe"
 try {
     if ($Instalar) {
         $vsix = Join-Path $raiz "src\AspDepurador.Plugin\bin\$Configuracao\net48\AspDepurador.Plugin.vsix"
@@ -72,20 +50,20 @@ try {
     if (-not $dte) { Save-Imagem 'erro'; throw 'o VS não ficou pronto' }
     "VS $(Invoke-Vs { $dte.Version } 60)"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$site\incluir.asp") } 60
-    foreach ($id in 0x100..0x103) { "comando $(Invoke-Vs { $c = $dte.Commands.Item('{8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27}', $id); "$($c.Name): $($c.IsAvailable)" } 30)" }
-    $submenu = Invoke-Vs { $dte.CommandBars.Item('MenuBar').Controls.Item('Debug').Controls | Where-Object { $_.Caption -eq 'ASP clássico' } }
-    if (-not $submenu -or -not $submenu.Visible) { throw 'o submenu ASP clássico não aparece no menu Debug' }
+    foreach ($id in 0x100..0x104) { "comando $(Invoke-Vs { $c = $dte.Commands.Item('{8E41D7A5-92C6-4F3D-A1B8-6C0E5F9D3B27}', $id); "$($c.Name): $($c.IsAvailable)" } 30)" }
+    $submenu = Invoke-Vs { $dte.CommandBars.Item('MenuBar').Controls.Item('Debug').Controls | Where-Object { $_.Caption -eq 'ASP Classic' } }
+    if (-not $submenu -or -not $submenu.Visible) { throw 'o submenu ASP Classic não aparece no menu Debug' }
     'submenu visível no menu Debug'
-    $botao = Invoke-Vs { $dte.CommandBars.Item('Standard').Controls | Where-Object { $_.Caption -like 'ASP cl*' } }
-    if (-not $botao -or -not $botao.Visible) { throw 'o botão ASP clássico não aparece na barra padrão' }
+    $botao = Invoke-Vs { $dte.CommandBars.Item('Standard').Controls | Where-Object { $_.Caption -like 'ASP Classic' } }
+    if (-not $botao -or -not $botao.Visible) { throw 'o botão ASP Classic não aparece na barra padrão' }
     "botão na barra padrão: posição $($botao.Index), ativo $($botao.Enabled), tipo $($botao.Type) (13 = com seta)"
     "opções da seta: $(Invoke-Vs { @($botao.Controls | ForEach-Object { $_.Caption }) -join ' | ' } 5)"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$raiz\GLOSSARY.md") }; Start-Sleep 1
     "F5 em arquivo comum: disponível $(Invoke-Vs { $dte.Commands.Item('Debug.Start').IsAvailable })"
     Invoke-Vs { [void]$dte.ItemOperations.OpenFile("$site\incluir.asp") }
-    Invoke-Vs { $dte.ExecuteCommand('Debug.AspClassicoEscolherSite') }
+    Invoke-Vs { $dte.ExecuteCommand('Debug.AspClassicChooseSite') }
     $fim = (Get-Date).AddSeconds(10)
-    do { Start-Sleep -Milliseconds 500; $janela = [Vs]::Janela('Escolher site do IIS') } while ($janela -eq [IntPtr]::Zero -and (Get-Date) -lt $fim)
+    do { Start-Sleep -Milliseconds 500; $janela = [Vs]::Janela($titulos['pt']) } while ($janela -eq [IntPtr]::Zero -and (Get-Date) -lt $fim)
     if ($janela -eq [IntPtr]::Zero) { throw 'a janela de escolher o site não abriu' }
     Start-Sleep -Milliseconds 700; [Vs]::Salvar($janela, (Join-Path $saida 'sites.png')); [Vs]::Fechar($janela); 'janela de sites: imagem salva'
     $fim = (Get-Date).AddSeconds(20)
@@ -121,6 +99,23 @@ finally {
     if ($vs) {
         try { Invoke-Vs { @($dte.Debugger.Breakpoints | Where-Object { $_.File -like "$site*" }) | ForEach-Object { $_.Delete() } } 4; Invoke-Vs { $dte.Quit() } 5 } catch { "Fechar: $($_.Exception.Message)" }
         if (-not $vs.WaitForExit(10000)) { Stop-Process -Id $vs.Id -Force; 'VS de teste encerrado à força' }
+    }
+    foreach ($idioma in $Idiomas) {
+        $env:ASPCLASSICDEBUGGER_LANG = $idioma
+        $aberto = Start-Vs "/nosplash `"$site\incluir.asp`""
+        try {
+            $a = $aberto.Dte
+            Invoke-Vs { if (-not $a.Commands.Item($grupoDeComandos, 0x104).IsAvailable) { throw 'ainda carregando' } } 40
+            Start-Sleep 2
+            $itens = Invoke-Vs { @(($a.CommandBars.Item('MenuBar').Controls.Item('Debug').Controls | Where-Object { $_.Caption -eq 'ASP Classic' }).Controls | ForEach-Object { $_.Caption }) -join ' | ' }
+            Invoke-Vs { $a.Commands.Raise($grupoDeComandos, 0x101, [ref]$null, [ref]$null) }
+            $fim = (Get-Date).AddSeconds(8)
+            do { Start-Sleep -Milliseconds 400; $janela = [Vs]::Janela($titulos[$idioma]) } while ($janela -eq [IntPtr]::Zero -and (Get-Date) -lt $fim)
+            if ($janela -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 500; [Vs]::Salvar($janela, (Join-Path $saida "sites-$idioma.png")); [Vs]::Fechar($janela) }
+            "idioma ${idioma}: $itens | janela $($janela -ne [IntPtr]::Zero)"
+        }
+        catch { "idioma ${idioma}: ERRO $($_.Exception.Message)" }
+        finally { Stop-Vs $aberto.Processo $aberto.Dte }
     }
     Stop-Transcript | Out-Null
 }

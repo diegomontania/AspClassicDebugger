@@ -25,7 +25,7 @@ public sealed class FabricaDeAlvosIis : IFabricaDeAlvos
         using WindowsIdentity usuario = WindowsIdentity.GetCurrent();
         if (!new WindowsPrincipal(usuario).IsInRole(WindowsBuiltInRole.Administrator))
         {
-            throw new DepuracaoException("Para depurar ASP clássico, abra o Visual Studio como administrador. O Windows não deixa um usuário comum acessar o processo do IIS.");
+            throw new DepuracaoException(Textos.ExigeAdministrador);
         }
     }
 
@@ -35,12 +35,12 @@ public sealed class FabricaDeAlvosIis : IFabricaDeAlvos
         SiteDoIis encontrado = _iis.ObterSite(site);
         if (!encontrado.PermiteDepuracao)
         {
-            throw new DepuracaoException($"A depuração ASP está desligada no site \"{encontrado.Nome}\". Ligue-a no menu Depurar ASP clássico.");
+            throw new DepuracaoException(Textos.DepuracaoDesligada(encontrado.Nome));
         }
 
         if (_iis.PoolEhDe32Bits(encontrado.Pool))
         {
-            throw new DepuracaoException($"O pool \"{encontrado.Pool}\" é de 32 bits. Só pools de 64 bits são suportados.");
+            throw new DepuracaoException(Textos.PoolDe32Bits(encontrado.Pool));
         }
 
         return new AlvoIis(_iis, encontrado, _registrar);
@@ -61,7 +61,7 @@ public sealed class FabricaDeAlvosIis : IFabricaDeAlvos
 
             if (aplicacao.GetDebugger(out IApplicationDebugger? depurador) >= 0 && depurador != null && depurador.QueryAlive() >= 0)
             {
-                throw new DepuracaoException("Há um depurador ativo neste site. Encerre a depuração nele para liberar a página.");
+                throw new DepuracaoException(Textos.DepuradorAtivo);
             }
 
             liberadas += SessaoOrfa.Liberar(aplicacao);

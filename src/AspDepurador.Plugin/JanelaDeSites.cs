@@ -20,7 +20,7 @@ internal sealed class JanelaDeSites : DialogWindow
 
     public JanelaDeSites(IReadOnlyList<SiteDoIis> sites, string? atual)
     {
-        Title = "Escolher site do IIS";
+        Title = TextosDoPlugin.EscolherSite;
         Width = 580;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -33,14 +33,14 @@ internal sealed class JanelaDeSites : DialogWindow
             string texto = site.Nome;
             if (!site.PermiteDepuracao)
             {
-                texto += "  (depuração ASP desligada)";
+                texto += $"  ({TextosDoPlugin.DepuracaoDesligada})";
             }
 
             _lista.Items.Add(new ListBoxItem { Content = texto, Tag = site, IsSelected = site.Nome == atual });
         }
 
-        var confirmar = new Button { Content = "Usar este site", IsDefault = true, MinWidth = 110, Padding = new Thickness(8, 4, 8, 4), IsEnabled = _lista.SelectedItem != null };
-        var cancelar = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(8, 0, 0, 0) };
+        var confirmar = new Button { Content = TextosDoPlugin.UsarSite, IsDefault = true, MinWidth = 110, Padding = new Thickness(8, 4, 8, 4), IsEnabled = _lista.SelectedItem != null };
+        var cancelar = new Button { Content = TextosDoPlugin.Cancelar, IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(8, 0, 0, 0) };
         _lista.SelectionChanged += (_, _) => confirmar.IsEnabled = _lista.SelectedItem != null;
         _lista.MouseDoubleClick += (_, _) => Confirmar();
         confirmar.Click += (_, _) => Confirmar();
@@ -49,7 +49,7 @@ internal sealed class JanelaDeSites : DialogWindow
         botoes.Children.Add(confirmar);
         botoes.Children.Add(cancelar);
         var painel = new StackPanel { Margin = new Thickness(16) };
-        painel.Children.Add(new TextBlock { Text = "Qual site executa as páginas desta pasta?", TextWrapping = TextWrapping.Wrap });
+        painel.Children.Add(new TextBlock { Text = TextosDoPlugin.QualSite, TextWrapping = TextWrapping.Wrap });
         painel.Children.Add(_lista);
         painel.Children.Add(botoes);
         Content = painel;

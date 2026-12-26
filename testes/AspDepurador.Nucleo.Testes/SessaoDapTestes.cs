@@ -102,11 +102,11 @@ public sealed class SessaoDapTestes : IDisposable
 
         JToken escopos = _vs.PedirComSucesso("scopes", new { frameId = (int)quadros[0]!["id"]! })["scopes"]!;
 
-        Assert.Equal(new[] { "Locais", "Globais" }, escopos.Select(e => (string?)e["name"]));
+        Assert.Equal(new[] { "Locals", "Globais" }, escopos.Select(e => (string?)e["name"]));
         Assert.Equal(new[] { "valor" }, NomesDasVariaveis(escopos[0]!));
         Assert.Equal(new[] { "contador" }, NomesDasVariaveis(escopos[1]!));
         JToken daPagina = _vs.PedirComSucesso("scopes", new { frameId = (int)quadros[1]!["id"]! })["scopes"]!;
-        Assert.Equal(new[] { "Locais" }, daPagina.Select(e => (string?)e["name"]));
+        Assert.Equal(new[] { "Locals" }, daPagina.Select(e => (string?)e["name"]));
         Assert.Equal(new[] { "contador" }, NomesDasVariaveis(daPagina[0]!));
     }
 

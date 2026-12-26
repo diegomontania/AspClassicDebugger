@@ -16,6 +16,9 @@ internal sealed class VisualStudioFalso : IDisposable
 {
     private static readonly TimeSpan Limite = TimeSpan.FromSeconds(4);
 
+    /// <summary>Os testes conferem os textos em português, seja qual for o idioma da máquina.</summary>
+    static VisualStudioFalso() => Environment.SetEnvironmentVariable("ASPCLASSICDEBUGGER_LANG", "pt");
+
     private readonly Stream _paraSessao;
     private readonly Stream _daSessao;
     private readonly CanalDap _canal;
