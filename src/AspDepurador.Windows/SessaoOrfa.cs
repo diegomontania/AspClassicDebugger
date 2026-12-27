@@ -7,11 +7,6 @@ namespace AspDepurador.Windows;
 /// <summary>Trata a sessão de um depurador que deixou de existir sem se desconectar.</summary>
 internal static class SessaoOrfa
 {
-    private const int AcaoContinuar = 1;
-
-    /// <summary>Repetir a instrução (0) prenderia a página para sempre se ela tivesse parado em um erro.</summary>
-    private const int ErroDevolverAoScript = 1;
-
     /// <summary>Só responde sim quando há certeza de que o depurador registrado não responde mais.</summary>
     public static bool Existe(IRemoteDebugApplication aplicacao)
     {
@@ -25,7 +20,7 @@ internal static class SessaoOrfa
         aplicacao.DisconnectDebugger();
         foreach (IRemoteDebugApplicationThread thread in paradas)
         {
-            aplicacao.ResumeFromBreakPoint(thread, AcaoContinuar, ErroDevolverAoScript);
+            ParadaAsp.SeguirSemDepurador(aplicacao, thread);
         }
 
         return paradas.Count;

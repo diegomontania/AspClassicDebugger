@@ -1,1 +1,1 @@
-6b5e4ad80fbd3873421f7f67ba29b9907c1ba0d5aee9295a7c8bb0e33a2e769e *AspDepurador.Plugin.vsix
+80e6a723fc3fff12326a3bad03f6eba1e14d37f18fec32ee7fba83d2811d6393 *AspDepurador.Plugin.vsix

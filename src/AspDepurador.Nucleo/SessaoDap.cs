@@ -261,7 +261,7 @@ public sealed class SessaoDap : IOuvinteAsp
             if (ObterPrimeiroQuadro()?.Documento == null)
             {
                 // Sem um arquivo para mostrar, parar só prenderia o site.
-                Retomar(AcaoDeRetomada.SeguirComErro);
+                Retomar(AcaoDeRetomada.Continuar);
                 return;
             }
         }
@@ -360,12 +360,6 @@ public sealed class SessaoDap : IOuvinteAsp
     {
         try
         {
-            // Depois de um erro não há como andar passo a passo: a página termina mostrando o erro.
-            if (parada.Motivo == MotivoDaParada.Erro)
-            {
-                acao = AcaoDeRetomada.SeguirComErro;
-            }
-
             parada.Retomar(acao);
             return true;
         }

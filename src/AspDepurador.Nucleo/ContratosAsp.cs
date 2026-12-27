@@ -67,7 +67,7 @@ public interface IParadaAsp
 
     IReadOnlyList<IQuadroAsp> ListarQuadros();
 
-    /// <summary>Faz a página voltar a andar. Se lançar exceção, a página continua parada e pode ser retomada de novo.</summary>
+    /// <summary>Faz a página voltar a andar. Depois de um erro, qualquer ação termina a página mostrando o erro. Se lançar exceção, a página continua parada e pode ser retomada de novo.</summary>
     void Retomar(AcaoDeRetomada acao);
 }
 
@@ -77,9 +77,6 @@ public enum AcaoDeRetomada
     Entrar,
     Avancar,
     Sair,
-
-    /// <summary>Segue deixando o erro do script acontecer como se não houvesse depurador.</summary>
-    SeguirComErro,
 }
 
 /// <summary>Recebe os avisos do ASP. Eles chegam de várias threads.</summary>

@@ -55,22 +55,30 @@ internal sealed class ParadaAsp : IParadaAsp
 
     public void Retomar(AcaoDeRetomada acao)
     {
-        int acaoCom = TraduzirAcao(acao);
+        FoiRetomada = true;
+        int resultado;
         if (Motivo == MotivoDaParada.Erro)
         {
-            // Só "ignorar" deixa o ASP mostrar o erro como sem depurador: "continuar" responde 200 e esconde a mensagem.
-            acaoCom = AcaoIgnorar;
+            resultado = SeguirSemDepurador(_aplicacao, _thread);
+        }
+        else
+        {
+            resultado = _aplicacao.ResumeFromBreakPoint(_thread, TraduzirAcao(acao), ErroDevolverAoScript);
         }
 
-        // Repetir a instrução (0) entraria em laço infinito se a parada fosse por erro.
-        FoiRetomada = true;
-        int resultado = _aplicacao.ResumeFromBreakPoint(_thread, acaoCom, ErroDevolverAoScript);
         if (resultado < 0)
         {
             FoiRetomada = false;
             throw new DepuracaoException(Textos.RetomadaRecusada($"0x{resultado:X8}"));
         }
     }
+
+    /// <summary>
+    /// Serve para qualquer parada, inclusive quando não se sabe o motivo dela. Em um erro, só "ignorar" deixa o ASP mostrá-lo:
+    /// "continuar" responde 200 com a página pela metade, e repetir a instrução (0) entraria em laço infinito.
+    /// </summary>
+    internal static int SeguirSemDepurador(IRemoteDebugApplication aplicacao, IRemoteDebugApplicationThread thread) =>
+        aplicacao.ResumeFromBreakPoint(thread, AcaoIgnorar, ErroDevolverAoScript);
 
     private static string? LerDescricao(object? erro)
     {

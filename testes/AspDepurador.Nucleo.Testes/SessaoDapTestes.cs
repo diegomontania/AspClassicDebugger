@@ -191,7 +191,7 @@ public sealed class SessaoDapTestes : IDisposable
     [InlineData("continue")]
     [InlineData("next")]
     [InlineData("stepIn")]
-    public void Deve_PararNaLinhaEDepoisDeixarOErroAcontecer_Quando_ScriptFalha(string comando)
+    public void Deve_PararNaLinhaEDepoisSeguir_Quando_ScriptFalha(string comando)
     {
         Iniciar(Pagina, 5);
         _asp.Ouvinte!.AoCarregarDocumento(_pagina);
@@ -207,8 +207,7 @@ public sealed class SessaoDapTestes : IDisposable
 
         _vs.PedirComSucesso(comando, new { threadId = 1 });
 
-        Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada acao, 3000));
-        Assert.Equal(AcaoDeRetomada.SeguirComErro, acao);
+        Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada _, 3000), "a página continuou parada");
     }
 
     [Fact]
@@ -218,8 +217,7 @@ public sealed class SessaoDapTestes : IDisposable
 
         Parar(MotivoDaParada.Erro);
 
-        Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada acao, 3000));
-        Assert.Equal(AcaoDeRetomada.SeguirComErro, acao);
+        Assert.True(_asp.Retomadas.TryTake(out AcaoDeRetomada _, 3000), "a página continuou parada");
         Assert.False(_vs.RecebeuEvento("stopped"));
     }
 

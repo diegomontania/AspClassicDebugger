@@ -132,6 +132,33 @@ public sealed class DepuracaoNoIisTestes : IDisposable
         Assert.Contains("Object required", Resultado(resposta));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Deve_MostrarOErroNaPagina_Quando_AdaptadorMorreNoErro(bool usuarioPedeALiberacao)
+    {
+        Gravar("<%", "naoExiste.Metodo", "Response.Write \"nao chega\"", "%>");
+        Conectar(_pagina, 100);
+        Task<string> presa = Visitar(_pagina);
+        EsperarParada("exception", _pagina, 2);
+        _adaptador!.Kill();
+        _adaptador.WaitForExit();
+        Assert.False(Terminou(presa, 1000), "a página deveria estar presa");
+
+        if (usuarioPedeALiberacao)
+        {
+            Assert.Equal("1", ExecutarComando("--liberar " + Site).Trim());
+        }
+        else
+        {
+            Conectar(_pagina, 100);
+        }
+
+        string pagina = Resultado(presa);
+        Assert.Contains("Object required", pagina);
+        Assert.DoesNotContain("nao chega", pagina);
+    }
+
     [Fact]
     public void Deve_ResponderComErro_Quando_PaginaTemErroDeSintaxe()
     {
