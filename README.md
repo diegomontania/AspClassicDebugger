@@ -2,6 +2,8 @@
 
 Visual Studio 2026 cannot debug classic ASP. The Script debugger that shipped with Visual Studio 2022 is gone, so a breakpoint in an `.asp` page never stops, and the way out is `Response.Write` or keeping the old version installed. ASP Classic Debugger brings breakpoints, stepping and variables back to classic ASP, without changing a line of your code.
 
+**[Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=diegomontania.ASPClassicDebugger)**
+
 *[Versão em português](#português)*
 
 **In action**: a breakpoint in the page, F5, the variables, a step into the include file and the result:
@@ -109,6 +111,8 @@ This is a preview version. Found a page that does not stop where it should? [Ope
 ## Português
 
 Depure páginas de ASP clássico (VBScript) do IIS local dentro do Visual Studio 2026.
+
+**[Instalar pelo Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=diegomontania.ASPClassicDebugger)**
 
 **Recursos:** breakpoints em páginas e includes, parada na linha do erro de script, F10, F11, Shift+F11, pilha, variáveis, Watch, F5 em arquivos ASP e botão na barra com as opções do plugin. Menus e mensagens seguem o idioma do Windows (português, inglês, espanhol, francês e chinês simplificado).
 
